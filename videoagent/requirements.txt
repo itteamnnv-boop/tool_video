@@ -18,3 +18,5 @@ claude-agent-sdk>=0.2.189  # 🎬 Trợ lý TVC: phiên Claude Code chạy skill
 # Mac Intel: cryptography >= 49 không còn wheel x86_64 → pip tự biên dịch với OpenSSL của Homebrew, PyInstaller lại gói
 # libssl.3.dylib cũ của Python → "Symbol not found: _SSL_get0_group_name" khi nạp claude_agent_sdk. 48.x có wheel universal2.
 cryptography<49; sys_platform == "darwin" and platform_machine == "x86_64"
+segno>=1.6  # 🌐 Giao diện Web: mã QR mở bằng điện thoại (app/web_access.py)
+mcp>=2.3,<3  # 🔌 VideoAgent MCP (app/mcp_server.py dùng API MCPServer của bản 2) — kèm uvicorn / starlette

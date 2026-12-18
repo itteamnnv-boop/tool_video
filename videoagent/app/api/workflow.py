@@ -66,6 +66,29 @@ class WorkflowApi:
 
         return self._wf("workflow", store.duplicate, wf_id)
 
+    # ---- 💾 sao lưu / khôi phục (gói .zip kèm ảnh / video đầu vào; khôi phục luôn tạo workflow mới)
+    def wf_backup(self, wf_id: str) -> dict:
+        from ..workflow import store
+        from . import backup
+
+        try:
+            name = store.get(wf_id).get("name") or wf_id
+        except (store.WorkflowError, OSError, ValueError) as exc:
+            return _fail(exc)
+        return backup.deliver(self, name, [("workflow", wf_id)])
+
+    def wf_backup_all(self, results: bool = True) -> dict:
+        """Tất cả Workflow + Canvas + Grok Canvas của tài khoản đang dùng vào 1 tệp."""
+        from .. import board_backup
+        from . import backup
+
+        return backup.deliver(self, "sao-luu-tat-ca", board_backup.all_entries(backup.canvases(self)), bool(results))
+
+    def wf_restore(self) -> dict:
+        from . import backup
+
+        return backup.restore(self)
+
     def wf_delete(self, wf_id: str) -> dict:
         from ..workflow import store
 

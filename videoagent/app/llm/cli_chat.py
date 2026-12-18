@@ -42,7 +42,8 @@ NPM_PKG = {"claude": "@anthropic-ai/claude-code", "chatgpt": "@openai/codex", "g
            "grok": "@vibe-kit/grok-cli"}
 LOGIN_ARGS = {"claude": [], "chatgpt": ["login"], "gemini": []}
 # Claude Code: chế độ chỉ trả lời — tắt công cụ chạy lệnh / sửa file / web / tác tử con (Read chỉ mở khi có ảnh)
-CLAUDE_DENY = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task Glob Grep TodoWrite"
+# mcp__claude-in-chrome: extension có thể ở Chrome máy cá nhân khác (cùng tài khoản Claude) → không bao giờ dùng
+CLAUDE_DENY = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task Glob Grep TodoWrite mcp__claude-in-chrome"
 _status_cache: dict = {}
 _status_lock = threading.Lock()
 

@@ -1,0 +1,3 @@
+﻿- Sửa: Trợ lý TVC không còn dùng Claude in Chrome (có thể chạy nhầm trên Chrome máy cá nhân khác, clip Grok tải về sai máy nên không dựng được draft). Clip nói Grok giờ tạo trên MÁY CHỦ bằng Chrome hồ sơ Grok của app và ghi thẳng vào thư mục dự án (05_grok_video).
+- An toàn hơn: mọi tải lên / tải về / chạy model đều trên máy chủ; Claude CLI chặn Claude in Chrome.
+- Lưu ý: cần đăng nhập Grok trên máy chủ (Grok Browser → Đăng nhập) trước khi chạy Trợ lý TVC.

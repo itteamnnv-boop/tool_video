@@ -27,8 +27,9 @@ from datetime import datetime
 
 from .facebook import FacebookError, FacebookRateLimit
 from .paths import DATA_DIR
+from .users import ScopedPath
 
-STORE_FILE = DATA_DIR / "ad_requests.json"
+STORE_FILE = ScopedPath(DATA_DIR, "ad_requests.json")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 MAX_REQUESTS = 500
 INDEX_TTL = 600  # giây — danh sách nhóm / quảng cáo dùng lại trong khoảng này (thao tác đã duyệt tự xoá đệm)
 INDEX_FRESH = 120  # giây — Claude / lượt chat đầu cần dữ liệu mới hơn: đệm cũ hơn mức này mới tải lại
@@ -285,7 +286,7 @@ def analyze_claude(settings, idx: dict, text: str = "", *, model: str = "claude_
 
 
 # ---------------------------------------------------------------------- 1d. trò chuyện với Claude (giao diện chat)
-CHAT_FILE = DATA_DIR / "ad_chats.json"
+CHAT_FILE = ScopedPath(DATA_DIR, "ad_chats.json")
 MAX_CHATS = 60
 CHAT_RULES = """QUY TẮC (luôn giữ trong suốt cuộc trò chuyện):
 - Bạn có connector MCP quảng cáo Meta. CHỈ ĐỌC dữ liệu (chiến dịch, nhóm, quảng cáo, insights, bài viết). TUYỆT ĐỐI KHÔNG

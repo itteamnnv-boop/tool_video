@@ -51,4 +51,7 @@ if __name__ == "__main__":
 
         i = sys.argv.index("--selfcheck")
         sys.exit(selfcheck(sys.argv[i + 1] if len(sys.argv) > i + 1 else ""))
+    from app.restart import handle_argv
+
+    sys.argv = handle_argv(sys.argv)  # ⟳ khởi động lại: chờ bản cũ thoát hẳn rồi mới mở cửa sổ
     main()

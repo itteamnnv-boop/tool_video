@@ -16,8 +16,9 @@ import time
 from pathlib import Path
 
 from .paths import DATA_DIR
+from .users import ScopedPath
 
-USER_DIR = DATA_DIR / "video_templates"
+USER_DIR = ScopedPath(DATA_DIR / "video_templates")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 MAX_SEGMENTS = 12  # khối Ghép / 1 video tối đa 12 đoạn
 CONTINUITY = {"cut": "✂ Cắt cảnh — đoạn nào cũng quay từ ảnh vật liệu (giữ mặt / nhãn tốt nhất)",
               "flow": "⛓ Liền mạch — đoạn sau quay tiếp từ khung cuối đoạn trước (chuyển cảnh mượt)"}

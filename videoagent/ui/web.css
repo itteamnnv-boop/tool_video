@@ -1,0 +1,91 @@
+/* 🌐 Giao diện Web — chỉ nạp khi mở bằng trình duyệt (app/web_access.py chèn vào index.html). Cửa sổ app không dùng. */
+
+/* thứ chỉ có nghĩa trong cửa sổ app: nút cửa sổ, viền kéo giãn, khởi động lại hẳn */
+.va-web #winCtrl, .va-web #winGrips, .va-web #restartMenuBtn { display: none !important; }
+.va-web .pywebview-drag-region { -webkit-app-region: none; }
+
+.web-menu-btn { display: none; width: 34px; height: 34px; border-radius: 9px; font-size: 18px; line-height: 1; color: var(--text); flex: none; }
+.web-menu-btn:hover { background: var(--card2); }
+.web-logout { flex: none; height: 28px; padding: 0 10px; margin-left: 6px; border-radius: 8px; border: 1px solid var(--line2); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.web-logout:hover { color: var(--text); border-color: #4f7a2a; }
+.web-who { flex: none; margin-left: 8px; font-size: 12px; font-weight: 600; color: var(--lime); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+
+.web-upload { position: fixed; left: 50%; top: 54px; transform: translateX(-50%); z-index: 70; max-width: min(92vw, 560px); padding: 9px 14px;
+  border-radius: 10px; background: #1d261e; border: 1px solid #4f7a2a; color: var(--lime); font-weight: 600; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; box-shadow: 0 10px 30px #0009; }
+
+/* ---------- màn hẹp (điện thoại / máy tính bảng dọc) ---------- */
+@media (max-width: 900px) {
+  .va-web .web-menu-btn { display: inline-flex; align-items: center; justify-content: center; }
+  .va-web .topbar { gap: 6px; padding: 0 8px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .va-web .topbar::-webkit-scrollbar { height: 0; }
+  .va-web .top-brand span, .va-web .top-drag { display: none; }
+  .va-web .topnav { margin-left: 2px; }
+  .va-web .topnav .top-item .sb-label { display: none; }
+  .va-web .topnav .top-item { padding: 0 6px; }
+  .va-web .web-logout { font-size: 0; padding: 0 9px; }
+  .va-web .top-right #outDirChip, .va-web .top-right #licenseChip, .va-web .top-right #userName, .va-web .top-sep { display: none; }
+  .va-web .topbar > * { flex-shrink: 0; }
+  .va-web .web-logout::before { content: "⎋"; font-size: 15px; }
+
+  /* thanh bên → ngăn kéo trượt từ trái */
+  .va-web .shell { padding: 0 8px 8px; gap: 0; }
+  .va-web .sidebar { position: fixed; left: 0; top: 42px; bottom: 0; z-index: 55; width: 236px !important; transform: translateX(-102%);
+    transition: transform .2s ease; box-shadow: 8px 0 30px #000a; }
+  .va-web .sidebar .sb-label { display: inline !important; }
+  .va-web body.web-nav-open .sidebar { transform: none; }
+  .va-web body.web-nav-open::after { content: ""; position: fixed; inset: 42px 0 0 0; background: #0008; z-index: 54; }
+
+  /* nội dung: 1 cột, cuộn dọc */
+  .va-web .shell > :not(.sidebar) { min-width: 0; width: 100%; }
+  .va-web .layout { grid-template-columns: 1fr !important; overflow-y: auto; }
+  .va-web .panel { min-width: 0; }
+  .va-web .page { overflow-y: auto; }
+  .va-web table { display: block; max-width: 100%; overflow-x: auto; }
+  .va-web .toast { max-width: 92vw; bottom: 16px; }
+  .va-web input, .va-web select, .va-web textarea { font-size: 16px; } /* iOS không tự phóng to khi gõ */
+  /* khối tiêu đề / tóm tắt dạng hàng ngang → xuống dòng */
+  .va-web .stp-sum, .va-web .stp-head, .va-web .mcps > header, .va-web .mcps-row { flex-wrap: wrap; }
+  .va-web .mcps-grid { grid-template-columns: 1fr; }
+  .va-web #mcpServerBox, .va-web #webAccessBox { padding-left: 0; padding-right: 0; }
+}
+
+/* 📁 Tệp trong thư mục (thay "Mở thư mục" trên máy chủ) */
+.web-folder { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.62); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.web-folder .wfd-card { width: min(1100px, 96vw); max-height: 90vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius); box-shadow: 0 18px 60px rgba(0,0,0,.5); }
+.web-folder .wfd-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.web-folder .wfd-title { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-folder .wfd-up, .web-folder .wfd-x { background: var(--card2); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; width: 34px; height: 32px; cursor: pointer; }
+.web-folder .wfd-up:disabled { opacity: .35; cursor: default; }
+.web-folder .wfd-body { overflow: auto; padding: 14px; }
+.web-folder .wfd-dirs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.web-folder .wfd-dir { background: var(--card); color: var(--text); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 12px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-folder .wfd-dir:hover { border-color: var(--lime); }
+.web-folder .wfd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.web-folder .wfd-file { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.web-folder .wfd-thumb { height: 130px; border-radius: 8px; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.web-folder .wfd-thumb img, .web-folder .wfd-thumb video { width: 100%; height: 100%; object-fit: contain; }
+.web-folder .wfd-thumb audio { width: 100%; }
+.web-folder .wfd-ico { font-size: 40px; }
+.web-folder .wfd-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.web-folder .wfd-meta { font-size: 11px; color: var(--muted); }
+.web-folder .wfd-acts { display: flex; gap: 6px; }
+.web-folder .wfd-acts > * { flex: 1; text-align: center; font-size: 12px; padding: 6px 8px; border-radius: 7px; cursor: pointer; text-decoration: none; }
+.web-folder .wfd-open { background: var(--card2); color: var(--text); border: 1px solid var(--line2); }
+.web-folder .wfd-dl { background: var(--lime); color: var(--lime-ink); border: 0; font-weight: 700; }
+.web-folder .wfd-empty { color: var(--muted); padding: 24px; text-align: center; }
+@media (max-width: 640px) { .web-folder .wfd-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .web-folder .wfd-thumb { height: 100px; } }
+/* 📣 Facebook của tôi */
+.web-fb{flex:none;height:28px;padding:0 10px;margin-left:8px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--text);cursor:pointer;font-size:12px;font-weight:600;white-space:nowrap}
+.web-fb:hover{border-color:#4f7a2a}
+.web-fbbox{width:min(480px,100%)}
+.web-fbbox input{padding:8px 10px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);color:var(--text)}
+.web-fbme{display:flex;align-items:center;gap:10px}
+.web-fbme img,.web-fbpage img{width:32px;height:32px;border-radius:50%;object-fit:cover}
+.web-fbme div{display:flex;flex-direction:column}
+.web-fbpages{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto}
+.web-fbpage{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.web-fbpage img{width:24px;height:24px}
+.web-fbsteps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.web-fbsteps code{font-size:11.5px;word-break:break-all}
+@media (max-width:700px){.web-fb{padding:5px 7px;font-size:0}.web-fb::before{content:"📣";font-size:14px}}

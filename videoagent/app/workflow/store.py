@@ -6,10 +6,11 @@ from datetime import datetime
 from pathlib import Path
 
 from ..paths import DATA_DIR
+from ..users import ScopedPath
 from ..util import slugify
 from .nodes import NODE_TYPES, defaults
 
-WF_DIR = DATA_DIR / "workflows"
+WF_DIR = ScopedPath(DATA_DIR / "workflows")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 _lock = threading.Lock()
 
 

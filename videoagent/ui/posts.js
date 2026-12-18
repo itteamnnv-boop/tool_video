@@ -84,6 +84,7 @@
         <div class="ps-tags"><span class="ps-status ${esc(p.status)}">${esc(STATUS[p.status] || p.status)}</span>
           <span class="ps-type" title="${esc(p.type_label)}">${esc(String(p.type_label).replace(/\s*\(.*\)\s*$/, ''))}</span>
           <span class="ps-icons">${last && last.url ? '<button class="ps-ic" data-act="open" type="button" title="Mở bài trên Facebook">↗</button>' : ''}
+            ${window.SpaceUI && window.SpaceUI.can() ? '<button class="ps-ic" data-act="transfer" type="button" title="Chuyển cho tài khoản khác">⇄</button>' : ''}
             <button class="ps-ic ps-del" data-act="delete" type="button" title="Xoá khỏi danh sách (không xoá bài trên Facebook)">🗑</button></span></div>
         <b class="ps-title" title="${esc(p.title)}">${esc(p.title)}</b>
         <p class="ps-caption">${esc(p.caption || '(không có chữ)')}</p>
@@ -131,6 +132,7 @@
       if (act === 'new') return openEditor(null);
       if (!post) return;
       if (act === 'edit') return openEditor(post);
+      if (act === 'transfer') return window.SpaceUI.transfer('post', post.id, async () => { await load(); render(); });  // 🗂
       if (act === 'publish') return openPublish(post);
       if (act === 'open') return api('open_url', post.last_publish.url);
       if (act === 'now') {

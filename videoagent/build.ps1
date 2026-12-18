@@ -44,6 +44,14 @@ $p = Start-Process -FilePath "dist\VideoAgent\VideoAgent.exe" -ArgumentList "--s
 if (Test-Path $check) { Get-Content $check -Encoding utf8 | Write-Host }
 if ($p.ExitCode -ne 0 -or -not (Test-Path $check)) { throw "Tự kiểm bản build lỗi (xem danh sách FAIL ở trên)" }
 Write-Host "Tự kiểm: OK"
+
+# ⬆ cập nhật trong app: release.json (danh sách tệp) vào bản build + bản kê đã ký + gói tệp thay đổi ở dist\update\<ver>.
+# Chưa có khoá ký → bỏ qua (bản build vẫn dùng được, chỉ không phát hành cập nhật). Đăng lên GitHub: tools\release.py publish
+if (Test-Path "$env:USERPROFILE\.videoagent-release\signing_key.pem") {
+  $notes = if (Test-Path "release_notes.txt") { "--notes-file=release_notes.txt" } else { "--notes=" }
+  & .venv\Scripts\python tools\release.py prepare $notes
+  if ($LASTEXITCODE -ne 0) { throw "Chuẩn bị bản cập nhật lỗi" }
+} else { Write-Host "Chưa có khoá ký cập nhật — bỏ qua bước chuẩn bị bản cập nhật (python tools\release.py init-key)" }
 if ($SkipInstaller) { return }
 
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

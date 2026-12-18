@@ -21,7 +21,8 @@ VIDEO_MODE = "button[role='radio'][aria-label='Video']"
 UPLOAD_INPUT_MULTI = "input[type='file'][multiple]"
 UPLOAD_INPUT = "input[type='file']"
 # ảnh xem trước của file vừa tải lên; file video hiện dạng <video src=blob:>
-PREVIEW_IMG = "img[src^='blob:'], img[src^='data:image'], video[src^='blob:']"
+# khung chat Grok (12/2026): ảnh nhỏ đã tải lên là <img src=https://assets.grok.com/…> trong khối aria-label="Attachments"
+PREVIEW_IMG = "img[src^='blob:'], img[src^='data:image'], video[src^='blob:'], [aria-label='Attachments'] img"
 OPTION_BUTTONS = {"aspect": "Aspect Ratio", "duration": "Video duration", "resolution": "Video resolution"}
 VIDEOS_JS = """() => [...document.querySelectorAll('video')]
   .map(v => ({src: v.currentSrc || v.src || '', dur: isFinite(v.duration) ? v.duration : 0,
@@ -48,6 +49,8 @@ FETCH_BLOB_JS = """async src => {
   return btoa(out);
 }"""
 LOGIN_ERROR = "Chưa đăng nhập Grok hoặc giao diện Grok Imagine đã thay đổi — chọn Grok Browser và bấm 'Đăng nhập'."
+CLOSED_ERROR = ("Chrome của Grok bị đóng giữa chừng (tắt app, tắt cửa sổ Chrome hoặc máy ngủ khi đang chờ video). "
+                "Grok có thể ĐÃ tạo video: xem grok.com/imagine → All media trước khi chạy lại để khỏi tốn thêm lượt.")
 
 
 def generate_video(prompt: str, out_path: Path, *, aspect: str = "9:16", duration: str = "15s",
@@ -73,27 +76,45 @@ def generate_video(prompt: str, out_path: Path, *, aspect: str = "9:16", duratio
                 raise LLMError(LOGIN_ERROR) from exc
             if any(marker in page.url for marker in SITES["grok"].login_markers):
                 raise LLMError(LOGIN_ERROR)
+            _ensure_imagine(page, log)  # TRƯỚC khi đính kèm ảnh: bấm sang Imagine sẽ mất ảnh đã đính kèm
+            if _visible(page, SIGNED_OUT):  # khung chat khi CHƯA đăng nhập (nút Sign in / Sign up)
+                raise LLMError(LOGIN_ERROR)
+            chat = _is_chat(page)
 
             if images:
                 _attach_images(page, images, log)
-            _select_video_mode(page)  # chọn sau khi tải ảnh: tải ảnh có thể làm Grok đổi chế độ
-            for key, value in (("aspect", aspect), ("duration", duration), ("resolution", resolution)):
-                if value and not _choose_option(page, OPTION_BUTTONS[key], value):
-                    log(f"Không đặt được {OPTION_BUTTONS[key]} = {value} trên Grok — dùng mặc định của Grok", "warn")
+            if chat:  # 12/2026: tài khoản tạo video ngay trong khung chat (lệnh “/” → Video, nút “Video options”)
+                log("Grok tạo video trong khung chat (lệnh / → Video)")
+                _chat_video_mode(page, box)  # sau khi đính kèm ảnh: đính ảnh có thể làm Grok đổi chip sang Image
+                for key, value in (("aspect", aspect), ("resolution", resolution), ("duration", duration)):
+                    if value and not _chat_option(page, CHAT_OPTIONS[key], value):
+                        log(f"Không đặt được {CHAT_OPTIONS[key]} = {value} trên Grok — dùng mặc định của Grok", "warn")
+            else:
+                _select_video_mode(page)  # chọn sau khi tải ảnh: tải ảnh có thể làm Grok đổi chế độ
+                for key, value in (("aspect", aspect), ("duration", duration), ("resolution", resolution)):
+                    if value and not _choose_option(page, OPTION_BUTTONS[key], value):
+                        log(f"Không đặt được {OPTION_BUTTONS[key]} = {value} trên Grok — dùng mặc định của Grok", "warn")
 
             before = {v["src"] for v in page.evaluate(VIDEOS_JS)}
             box.click()
+            page.keyboard.press("Control+End")  # khung chat: con trỏ sau chip Video / ảnh đính kèm
             type_multiline(page, prompt)
             page.wait_for_timeout(400)
             page.keyboard.press("Enter")
             _ensure_submitted(page, box, prompt)
             log("Đã gửi prompt — Grok Imagine đang tạo video…")
-            src = _wait_for_video(page, before, timeout_s, check_cancel, on_progress, accept=_is_generated)
+            # trang Imagine có video mẫu → chỉ nhận video /generated/; khung chat (tạo ngay trong chat) → video mới đủ lớn
+            accept = _is_generated if "/imagine" in page.url else (lambda v: v.get("w", 0) >= MIN_VIEW_WIDTH)
+            src = _wait_for_video(page, before, timeout_s, check_cancel, on_progress, accept=accept)
             log(f"Video Grok đã tạo: …{src.split('/generated/')[-1][:60]}")
             data = _download(ctx, page, src)
             if len(data) < 20_000:
                 raise LLMError("File video tải về từ Grok không hợp lệ")
             Path(out_path).write_bytes(data)
+        except PWError as exc:  # tắt app / tắt cửa sổ Chrome / máy ngủ khi đang chờ → lỗi kỹ thuật khó hiểu
+            if "has been closed" in str(exc):
+                raise LLMError(CLOSED_ERROR) from exc
+            raise
         finally:
             try:
                 ctx.close()
@@ -160,6 +181,172 @@ BUTTONS_JS = """() => [...document.querySelectorAll('button,[role=radio],[role=t
   .filter(Boolean).slice(0, 40)"""
 
 
+# banner cookie (profile mới) có thể che nút → đóng (từ chối / bỏ qua, KHÔNG tự đồng ý thay người dùng)
+COOKIE_DISMISS = ("button[aria-label='Dismiss cookie notice' i]", "button:text-is('Reject All')")
+# 12/2026: có tài khoản mở grok.com/imagine ra KHUNG CHAT (nút "Image options", "Model: …") → bấm mục Imagine ở thanh bên
+IMAGINE_LINK = ("a[href$='/imagine']", "a[href*='/imagine?']", "nav a:has-text('Imagine')", "[role='link']:text-is('Imagine')",
+                "button:text-is('Imagine')")
+IMAGE_OPTIONS = "button[aria-label='Image options' i]"
+# khung chat 12/2026 (đã dò trên tài khoản thật): gõ “/” → danh sách lệnh [role=option] có “Video · Create videos” → chip
+# [data-composer-chip] “Video” + nút “Video options” → menu Aspect ratio / Resolution / Duration → menuitemradio giá trị
+CHAT_MARK = "button[aria-label^='Model:']"
+SIGNED_OUT = "a:text-is('Sign in'), a:text-is('Sign up')"
+CHAT_VIDEO_OPTIONS = "button[aria-label='Video options' i]"
+CHAT_OPTIONS = {"aspect": "Aspect ratio", "resolution": "Resolution", "duration": "Duration"}
+CHIPS_JS = "() => [...document.querySelectorAll('[data-composer-chip]')].map(c => (c.innerText || '').trim())"
+SLASH_ITEMS_JS = """() => [...document.querySelectorAll('[role=option]')]
+  .map(o => (o.innerText || '').trim().split('\\n')[0]).filter(Boolean).slice(0, 20)"""
+
+
+def _chat_video_mode(page, box) -> None:
+    """Khung chat: chip đang là Video → giữ; không thì gõ “/” trong ô soạn, chọn lệnh “Video” → chip Video."""
+    if "Video" in page.evaluate(CHIPS_JS) and _visible(page, CHAT_VIDEO_OPTIONS):
+        return
+    items: list[str] = []
+    for _ in range(2):
+        box.click()
+        page.keyboard.press("Control+End")
+        page.keyboard.type("/")
+        try:
+            # chữ của mục dính liền “VideoCreate videos” → không dùng \b; chỉ chặn chữ thường ngay sau (“Videos…”)
+            opt = page.locator("[role='option']").filter(has_text=re.compile(r"^\s*Video(?![a-z])")).first
+            opt.wait_for(state="visible", timeout=6000)
+            opt.click()
+        except PWError:
+            items = page.evaluate(SLASH_ITEMS_JS)
+            page.keyboard.press("Escape")
+            page.keyboard.press("Backspace")  # xoá dấu “/” vừa gõ
+            continue
+        for _ in range(10):
+            page.wait_for_timeout(300)
+            if "Video" in page.evaluate(CHIPS_JS):
+                return
+    raise LLMError("Không bật được chế độ Video trong khung chat Grok (gõ “/” → Video). Lệnh đang thấy: "
+                   f"{', '.join(items) or 'không có'} — gửi dòng này để sửa; bật “Hiện cửa sổ Chrome” để xem")
+
+
+def _chat_option(page, label: str, value: str) -> bool:
+    """Khung chat: “Video options” → mục label (VD “Duration 10s”) → chọn giá trị trong menu con.
+    Menu của Grok có lúc mở chậm (chạy thật 12/2026: lỡ Duration 6s → ra video 10s) → thử lại 1 lần."""
+    btn = page.locator(CHAT_VIDEO_OPTIONS).first
+    for attempt in range(2):
+        try:
+            if not btn.count():
+                return False
+            if attempt:
+                page.wait_for_timeout(800)
+            btn.click(timeout=5000)
+            item = page.locator("[role='menu'] [role='menuitem']").filter(has_text=re.compile(rf"^\s*{re.escape(label)}", re.I)).first
+            item.wait_for(state="visible", timeout=6000)
+            current = " ".join((item.inner_text() or "").split()[len(label.split()):])
+            if current == value:
+                return True
+            item.click(timeout=5000)
+            radio = page.locator("[role='menuitemradio']").filter(has_text=re.compile(rf"^\s*{re.escape(value)}\s*$")).first
+            radio.wait_for(state="visible", timeout=6000)
+            radio.click(timeout=5000)
+            page.wait_for_timeout(400)
+            return True
+        except PWError:
+            pass
+        finally:
+            for _ in range(2):  # đóng menu (con) còn mở
+                if page.locator("[role='menu']").count():
+                    page.keyboard.press("Escape")
+                    page.wait_for_timeout(200)
+    return False
+
+
+def _visible(page, sel: str) -> bool:
+    try:
+        loc = page.locator(sel).first
+        return bool(loc.count()) and loc.is_visible()
+    except PWError:
+        return False
+
+
+def _dismiss_cookies(page) -> None:
+    for sel in COOKIE_DISMISS:
+        if _visible(page, sel):
+            try:
+                page.locator(sel).first.click(timeout=3000)
+                page.wait_for_timeout(500)
+                return
+            except PWError:
+                pass
+
+
+def _has_video_controls(page) -> bool:
+    return any(_visible(page, sel) for sel in (VIDEO_MODE, *VIDEO_MODE_ALT,
+                                               f"button[aria-label='{OPTION_BUTTONS['duration']}']"))
+
+
+def _is_chat(page) -> bool:
+    """Khung chat grok.com (không phải trang Imagine): có nút chọn model “Model: …” và không có nút Video kiểu Imagine."""
+    return "/imagine" not in page.url and _visible(page, CHAT_MARK) and not _has_video_controls(page)
+
+
+def _ensure_imagine(page, log, wait_s: int = 10) -> None:
+    """Đảm bảo đang ở trang Grok Imagine (có nút Video / thời lượng video). Grok mở khung chat thay vì Imagine →
+    bấm mục “Imagine” ở thanh bên nếu có; tài khoản tạo video ngay trong chat (không có mục Imagine) → để nguyên."""
+    _dismiss_cookies(page)
+    deadline = time.time() + wait_s
+    while time.time() < deadline:
+        if _has_video_controls(page):
+            return
+        if _is_chat(page) and not any(_visible(page, s) for s in IMAGINE_LINK):
+            return  # khung chat, không có mục Imagine → tạo video trong chat
+        page.wait_for_timeout(1000)
+    for sel in IMAGINE_LINK:
+        if _visible(page, sel):
+            log("Grok mở khung chat thay vì Imagine — chuyển sang mục Imagine", "warn")
+            try:
+                page.locator(sel).first.click(timeout=4000)
+                page.locator(PROMPT_BOX).first.wait_for(state="visible", timeout=20_000)
+                page.wait_for_timeout(1500)
+                _dismiss_cookies(page)
+            except PWError:
+                pass
+            return
+
+
+# mục “Video” trong bảng Image options của khung chat: chưa biết kiểu nút → nhận mọi kiểu có chữ đúng “Video”
+OPTION_VIDEO = re.compile(r"^\s*(Video|Tạo video)\b", re.I)
+OPTION_KINDS = ("[role='menuitemradio']", "[role='menuitemcheckbox']", "[role='menuitem']", "[role='option']",
+                "[role='radio']", "[role='tab']", "[role='switch']", "button", "label")
+POPUP = "[role='menu'], [role='dialog'], [role='listbox'], [data-radix-popper-content-wrapper], [data-side][data-open]"
+POPUP_ITEMS_JS = """sel => [...document.querySelectorAll(sel)].flatMap(p => [...p.querySelectorAll(
+  "button,[role^=menuitem],[role=option],[role=radio],[role=tab],[role=switch],label")])
+  .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+  .map(e => (e.getAttribute('aria-label') || e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 40))
+  .filter(Boolean).slice(0, 30)"""
+
+
+def _video_from_options(page, items: list) -> bool:
+    """Khung chat Grok: bấm “Image options” → chọn mục Video (mọi kiểu nút). Không thấy → ghi các mục để báo lỗi."""
+    try:
+        page.locator(IMAGE_OPTIONS).first.click(timeout=3000)
+        page.wait_for_timeout(1200)
+        scopes = [page.locator(POPUP)] if page.locator(POPUP).count() else []
+        for scope in [*scopes, page.locator("body")]:
+            for kind in OPTION_KINDS:
+                cand = scope.locator(kind).filter(has_text=OPTION_VIDEO)
+                for i in range(min(cand.count(), 5)):
+                    el = cand.nth(i)
+                    if el.is_visible() and not el.evaluate("e => !!e.closest('nav, aside')"):
+                        if not _is_on(el):
+                            el.click(timeout=3000)
+                            page.wait_for_timeout(800)
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(400)
+                        return True
+        items.extend(page.evaluate(POPUP_ITEMS_JS, POPUP))
+    except PWError:
+        pass
+    page.keyboard.press("Escape")
+    return False
+
+
 def _is_on(el) -> bool:
     flags = (el.get_attribute("aria-checked") or "") + (el.get_attribute("aria-selected") or "") \
         + (el.get_attribute("aria-pressed") or "")
@@ -201,6 +388,10 @@ def _select_video_mode(page) -> None:
                 return
         except PWError:
             page.keyboard.press("Escape")
+    options_items: list[str] = []
+    if _visible(page, IMAGE_OPTIONS):  # 12/2026: tạo ngay trong khung chat — nút ⚙ “Image options” cạnh ô soạn
+        if _video_from_options(page, options_items):
+            return
     try:
         text = page.locator("main").first.inner_text(timeout=2000) if page.locator("main").count() else ""
         buttons = page.evaluate(BUTTONS_JS)
@@ -210,9 +401,13 @@ def _select_video_mode(page) -> None:
     if hit:
         raise LLMError(f"Grok Imagine không cho tạo video lúc này (trang báo “{hit.group(1)}”) — tài khoản Grok này có thể "
                        "hết lượt video hoặc cần gói trả phí; đợi rồi chạy lại, hoặc đổi profile Grok khác")
+    if _visible(page, IMAGE_OPTIONS) and not any(_visible(page, s) for s in IMAGINE_LINK):
+        raise LLMError("Grok tạo ảnh / video ngay trong khung chat nhưng app chưa thấy lựa chọn Video trong nút "
+                       f"“Image options” ({page.url}). Mục trong menu: {', '.join(options_items) or 'không đọc được'} — "
+                       "gửi dòng này để sửa; bật “Hiện cửa sổ Chrome” để xem")
     raise LLMError("Không tìm thấy chế độ Video trên Grok Imagine (giao diện Grok có thể đã đổi, hoặc tài khoản chưa "
-                   f"được dùng video). Nút đang thấy trên trang: {', '.join(buttons) or 'không có'} — gửi dòng này để "
-                   "sửa; bật “Hiện cửa sổ Chrome” để xem")
+                   f"được dùng video). Trang: {page.url}. Nút đang thấy: {', '.join(buttons) or 'không có'} — gửi dòng "
+                   "này để sửa; bật “Hiện cửa sổ Chrome” để xem")
 
 
 def _current_value(btn) -> str:

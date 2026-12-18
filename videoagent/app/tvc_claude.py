@@ -2,13 +2,15 @@
 
 App mở 1 phiên Claude Code (tài khoản Claude của bạn, qua Claude Agent SDK) với thư mục làm việc = thư mục gốc TVC
 (mặc định D:/CapCut), nạp skill `tvc-livestream-capcut` (+ bản `-muse`), cấu hình người dùng (connector claude.ai như NNV MCP,
-plugin, hook) và Claude in Chrome (--chrome) — y như khi bạn chạy skill trong Claude Code ở D:/CapCut. Claude tự làm theo
+plugin, hook) — y như khi bạn chạy skill trong Claude Code ở D:/CapCut. KHÔNG bật Claude in Chrome (--chrome): extension
+đó nối vào Chrome BẤT KỲ máy nào đăng nhập cùng tài khoản Claude (máy cá nhân) → ảnh tải lên / clip tải về nằm sai máy.
+Clip Grok tạo bằng công cụ grok_video của app (Chrome hồ sơ Grok trên MÁY CHỦ, ghi thẳng vào dự án). Claude tự làm theo
 SKILL.md: hỏi đầu vào, tra NNV, kịch bản, Codex, Grok, build_draft, preview.
 
 App làm:
   • khung chat: tin Claude (chữ + công cụ đang chạy), câu hỏi lựa chọn (AskUserQuestion) → nút bấm cho bạn trả lời
   • hỏi quyền (chính sách "a"): tự cho phép đọc / tra cứu, ghi file trong thư mục gốc, lệnh chạy script skill /
-    ffmpeg / capcut-cli / codex… trong thư mục gốc, Claude in Chrome, NNV MCP chỉ đọc; còn lại (tải file, cài gói, ghi
+    ffmpeg / capcut-cli / codex… trong thư mục gốc, grok_video (ảnh + file ra trong thư mục gốc), NNV MCP chỉ đọc; còn lại (tải file, cài gói, ghi
     ngoài thư mục gốc, lệnh nguy hiểm…) → hộp Cho phép / Từ chối trên màn
   • lưu hội thoại (DATA_DIR/tvc_chats) + session_id để mở lại phiên (resume)
 """
@@ -24,10 +26,11 @@ from datetime import datetime
 from pathlib import Path
 
 from .paths import DATA_DIR
+from .users import ScopedPath
 from .tvc_assistant import SKILL_NAMES, TvcAssistant
 from .util import read_json, write_json
 
-CHATS_DIR = DATA_DIR / "tvc_chats"
+CHATS_DIR = ScopedPath(DATA_DIR / "tvc_chats")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 CHAT_RE = re.compile(r"^c-[0-9a-f]{12}$")
 MAX_TEXT = 20000
 MAX_BUFFER = 64 * 1024 * 1024  # 1 tin JSON từ Claude Code tối đa (SDK mặc định 1 MB — ảnh chụp màn hình Chrome vượt)
@@ -51,6 +54,16 @@ Grok hết lượt) như khi chạy trong Claude Code ở thư mục này. Ảnh
 và {root}\\_input\\san_pham. Khi cần gửi file cho người dùng (preview MP4, nhạc mẫu, ảnh), ghi ĐƯỜNG DẪN ĐẦY ĐỦ của file trong
 câu trả lời — app hiện ảnh / video / âm thanh ngay trong khung chat. Hỏi lựa chọn bằng công cụ AskUserQuestion (app hiện thành
 nút bấm). Trả lời người dùng bằng tiếng Việt.
+
+MỌI THỨ CHẠY TRÊN MÁY CHỦ NÀY (máy chạy app), KHÔNG chạy trên máy cá nhân của người dùng:
+- Bước tạo clip nói bằng Grok Imagine: KHÔNG dùng Claude in Chrome (đã tắt — extension có thể nằm trên máy khác nên ảnh
+  tải lên / clip tải về bị sai máy). Thay cả mục "Claude in Chrome / tải bằng <a download> / collect_downloads.py" của skill
+  bằng công cụ mcp__vibe_fb__grok_video: image = ảnh cảnh (VD <dự án>\\04_anh\\codex\\v1.png), prompt = prompt Grok của
+  clip (hành động + she says: "…"), out = <dự án>\\05_grok_video\\v1.mp4, duration "10s", resolution "720p". App mở Grok
+  bằng Chrome hồ sơ Grok của máy chủ và ghi file mp4 thẳng vào dự án; gọi tuần tự từng clip (mỗi lần chờ vài phút).
+  Lỗi "Rate limit" / chưa đăng nhập → dừng, báo người dùng (đăng nhập Grok trong app trên máy chủ: Grok Browser → Đăng nhập).
+- Mọi file đầu vào / đầu ra (ảnh, video, nhạc, draft) nằm trong {root} của máy chủ; không hướng dẫn người dùng tải file
+  về máy họ rồi chép lại.
 
 BƯỚC CUỐI (sau khi có preview, hoặc khi người dùng yêu cầu) — BÀI FACEBOOK HOÀN CHỈNH cho dự án, lưu trong
 <dự án>\\09_facebook\\:
@@ -119,6 +132,8 @@ Bộ tiêu chí:
 FB_SERVER = "vibe_fb"
 FB_PAGES, FB_CREATE, FB_PUBLISH, FB_ADS_ACC, FB_AD_REQ = (
     f"mcp__{FB_SERVER}__{n}" for n in ("fb_pages", "fb_create_post", "fb_publish", "fb_ad_accounts", "fb_ad_request"))
+GROK_VIDEO = f"mcp__{FB_SERVER}__grok_video"  # Grok Imagine trên MÁY CHỦ (thay Claude in Chrome — có thể là máy cá nhân)
+REMOTE_CHROME = "mcp__claude-in-chrome__"
 # Ads MCP (connector claude.ai FacebookADS): chỉ cho đọc; mọi công cụ khác (tạo / sửa / bật / xoá…) bị chặn trên màn này
 ADS_MCP_READ = re.compile(r"^(ads_get_|ads_insights_|ads_library_search$|ads_catalog_(list|get)_|ads_permission_list_|"
                           r"ads_experiment_list_tests$|ads_experiment_\w+_get_test$)")
@@ -172,6 +187,7 @@ class TvcClaude:
         self.fb = fb  # TvcFacebook (app/tvc_fb.py): Fanpage + Quản lý bài đăng — token không bao giờ tới Claude
         self._confirm: dict[str, dict] = {}  # mã xác nhận đăng 1 lần (người dùng bấm Đăng ngay trên thẻ)
         self._lock = threading.RLock()
+        self._grok_cancel = threading.Event()  # đóng phiên → dừng chờ Grok (grok_video)
         self._chat: dict | None = None  # hội thoại đang mở
         self._loop: asyncio.AbstractEventLoop | None = None
         self._queue: asyncio.Queue | None = None
@@ -420,6 +436,7 @@ class TvcClaude:
 
     def stop(self) -> None:
         """Đóng phiên Claude Code (đổi / mở hội thoại khác, tắt app)."""
+        self._grok_cancel.set()
         self._deny_pending("Phiên đã đóng")
         loop, queue, thread = self._loop, self._queue, self._thread
         if loop is not None and queue is not None:
@@ -491,6 +508,51 @@ class TvcClaude:
     def _norm(text: str) -> str:
         return str(text or "").replace("\\", "/").lower()
 
+    def _grok_job(self, args: dict) -> dict:
+        """Kiểm tra đầu vào grok_video: ảnh có thật, file ra .mp4 — cả hai trong thư mục gốc TVC của máy chủ."""
+        root = self.viewer.root().resolve()
+
+        def inside(raw: str, what: str) -> Path:
+            p = Path(str(raw or "").strip())
+            if not str(p) or not self._in_root(str(p)):
+                raise ValueError(f"{what} phải nằm trong thư mục dự án trên máy chủ ({root})")
+            return (p if p.is_absolute() else root / p).resolve()
+
+        image, out = inside(args.get("image"), "image"), inside(args.get("out"), "out")
+        if image.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not image.is_file():
+            raise ValueError(f"Không thấy ảnh cảnh {image} trên máy chủ")
+        if out.suffix.lower() != ".mp4":
+            raise ValueError("out phải là file .mp4")
+        prompt = str(args.get("prompt") or "").strip()
+        if not prompt:
+            raise ValueError("Thiếu prompt")
+        return {"image": image, "out": out, "prompt": prompt, "duration": str(args.get("duration") or "10s"),
+                "resolution": str(args.get("resolution") or "720p"), "aspect": str(args.get("aspect") or "9:16")}
+
+    def _grok_video(self, job: dict) -> dict:
+        """Chạy Grok Imagine bằng Chrome hồ sơ Grok của app trên MÁY CHỦ (không qua Chrome máy cá nhân)."""
+        from .llm.base import LLMError
+        from .llm.grok_imagine import generate_video
+
+        self._grok_cancel.clear()
+
+        def check_cancel() -> None:
+            if self._grok_cancel.is_set():
+                raise LLMError("Đã dừng phiên Trợ lý TVC")
+
+        out: Path = job["out"]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_name(out.stem + ".part.mp4")  # không để file dở dang đúng tên clip (skill bỏ qua clip đã có)
+        log = lambda msg, *_a: None  # noqa: E731 — tiến trình hiện qua thẻ công cụ của Claude
+        try:
+            generate_video(job["prompt"], tmp, aspect=job["aspect"], duration=job["duration"],
+                           resolution=job["resolution"], channel=self.settings.get("browser_channel") or "chrome",
+                           show_browser=False, images=[job["image"]], log=log, check_cancel=check_cancel)
+            tmp.replace(out)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return {"ok": True, "file": str(out), "bytes": out.stat().st_size, "ran_on": "server"}
+
     def _in_root(self, path: str) -> bool:
         if not path:
             return False
@@ -514,8 +576,8 @@ class TvcClaude:
             return bool(ADS_MCP_READ.match(name))
         if tool in self._always or tool in READ_TOOLS:
             return True
-        if tool.startswith("mcp__claude-in-chrome__"):  # skill tạo clip Grok bằng Claude in Chrome
-            return True
+        if tool == GROK_VIDEO:  # Grok trên máy chủ — ảnh vào + file ra đều phải trong thư mục gốc
+            return self._in_root(str(data.get("image") or "")) and self._in_root(str(data.get("out") or ""))
         if "nnv" in tool.lower() and tool.rsplit("__", 1)[-1] in NNV_READ:  # NNV MCP chỉ đọc
             return True
         if tool in WRITE_TOOLS:
@@ -549,6 +611,10 @@ class TvcClaude:
     async def _can_use(self, tool: str, data: dict, ctx):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
+        if tool.startswith(REMOTE_CHROME):  # Chrome của máy khác (máy cá nhân) → không bao giờ cho, kể cả chế độ tự động
+            return PermissionResultDeny(message="Claude in Chrome bị tắt trên app: nó có thể chạy trên máy cá nhân khác, "
+                                                "file tải lên / tải về sẽ sai máy. Tạo clip Grok bằng "
+                                                f"{GROK_VIDEO} (chạy trên máy chủ).", interrupt=False)
         if tool == "AskUserQuestion" and self._auto_on():
             if self._auto().get("asked", 0) >= 1:  # tự động: chỉ hỏi bạn 1 lần đầu, sau đó Claude tự chọn
                 qs = [str(q.get("question") or "") for q in (data or {}).get("questions") or [] if isinstance(q, dict)]
@@ -678,9 +744,28 @@ class TvcClaude:
             self._project_changed()
             return text(out)
 
-        tools = [fb_pages, fb_create_post, fb_publish]
+        @tool("grok_video", "Tạo 1 clip nói bằng Grok Imagine trên MÁY CHỦ (Chrome hồ sơ Grok của app) từ 1 ảnh cảnh + prompt, "
+              "ghi mp4 thẳng vào out. image / out = đường dẫn trong thư mục dự án. duration 6s|10s|15s (mặc định 10s), "
+              "resolution 480p|720p|1080p (mặc định 720p), aspect mặc định 9:16. Mất vài phút; gọi tuần tự từng clip.",
+              {"type": "object", "properties": {
+                  "image": {"type": "string"}, "prompt": {"type": "string"}, "out": {"type": "string"},
+                  "duration": {"type": "string", "enum": ["6s", "10s", "15s"]},
+                  "resolution": {"type": "string", "enum": ["480p", "720p", "1080p"]},
+                  "aspect": {"type": "string", "enum": ["9:16", "16:9", "1:1", "2:3", "3:2"]}},
+               "required": ["image", "prompt", "out"]})
+        async def grok_video(args):
+            try:
+                job = self._grok_job(dict(args))  # kiểm đường dẫn ở luồng phiên (thư mục gốc theo tài khoản)
+                out = await asyncio.get_running_loop().run_in_executor(None, lambda: self._grok_video(job))
+            except Exception as exc:  # noqa: BLE001
+                return text({"error": str(exc)}, True)
+            return text(out)
+
+        tools = [grok_video]
+        if fb is not None:
+            tools += [fb_pages, fb_create_post, fb_publish]
         ads = self.ads
-        if ads is not None:
+        if ads is not None and fb is not None:
             @tool("fb_ad_accounts", "Tài khoản quảng cáo (id, tên, tiền tệ) + các mục tiêu quảng cáo app hỗ trợ. Chỉ đọc.",
                   {"type": "object", "properties": {}})
             async def fb_ad_accounts(args):
@@ -729,20 +814,25 @@ class TvcClaude:
     def _options(self):
         from claude_agent_sdk import ClaudeAgentOptions
 
+        from .setup_tools import remotion_dir
+
         root = self.viewer.root()
         root.mkdir(parents=True, exist_ok=True)
         skills = [n for n in SKILL_NAMES if (self.viewer.skills_dir() / n / "SKILL.md").is_file()]
         model = str(self.settings.get("tvc_claude_model") or "").strip() or None
         return ClaudeAgentOptions(
             max_budget_usd=float(self._auto()["max_cost"]) if self._auto_on() else None,  # 🤖 tự dừng khi chạm giới hạn
-            mcp_servers={FB_SERVER: self._fb_server()} if self.fb is not None else {},
-            env={"MCP_TOOL_TIMEOUT": "1800000"},  # tải video lên Facebook có thể vài phút
+            mcp_servers={FB_SERVER: self._fb_server()},  # luôn có: grok_video không cần Facebook
+            env={"MCP_TOOL_TIMEOUT": "1800000",  # tải video lên Facebook có thể vài phút
+                 # dự án Remotion của skill = đúng thư mục màn Cài đặt công cụ đã tạo (gốc TVC, dùng chung mọi tài khoản)
+                 "REMOTION_OVERLAY_DIR": str(remotion_dir(self.settings.get("tvc_root")))},
             cwd=str(root), cli_path=native_claude() or None,  # None = claude.exe đi kèm SDK
             skills=skills or None, can_use_tool=self._can_use,
             resume=(self._chat or {}).get("session_id") or None, model=model,
             system_prompt={"type": "preset", "preset": "claude_code", "append": APPEND.format(root=root)},
-            extra_args={"chrome": None}, stderr=lambda line: None,
-            max_buffer_size=MAX_BUFFER)  # ảnh chụp / zoom của Claude in Chrome (base64) có thể > 1 MB mặc định
+            # KHÔNG --chrome: Claude in Chrome nối vào Chrome của máy bất kỳ (máy cá nhân) → dùng grok_video trên máy chủ
+            disallowed_tools=[REMOTE_CHROME.rstrip("_")], stderr=lambda line: None,  # "mcp__<server>" = cả server
+            max_buffer_size=MAX_BUFFER)  # ảnh lớn (base64) có thể > 1 MB mặc định
 
     def _thread_main(self, ready: threading.Event) -> None:
         loop = asyncio.new_event_loop()
@@ -873,10 +963,6 @@ class TvcClaude:
                     if self._chat is not None and data.get("session_id"):
                         self._chat["session_id"] = data["session_id"]
                         self._save(self._chat)
-                tools = data.get("tools") or []
-                if tools and not any(str(t).startswith("mcp__claude-in-chrome__") for t in tools):
-                    self._add({"role": "system", "text": "ℹ Phiên này chưa có Claude in Chrome (extension chưa kết nối) — "
-                               "bước tạo clip Grok của skill cần Chrome đang mở + extension Claude in Chrome bật."})
             return
         if isinstance(msg, AssistantMessage):
             sub = bool(getattr(msg, "parent_tool_use_id", None))

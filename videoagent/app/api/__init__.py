@@ -28,6 +28,7 @@ from .content import ContentApi
 from .core import CoreApi
 from .facebook import FacebookApi
 from .mcp import McpApi
+from .mcpserver import McpServerApi
 from .media import MediaApi
 from .musehub import MuseHubApi
 from .profiles import ProfilesApi
@@ -36,17 +37,25 @@ from .studio import StudioApi
 from .setup import SetupApi
 from .system import SystemApi
 from .tvc import TvcApi
+from .ngrok import NgrokApi
+from .update import UpdateApi
+from .users import UsersApi
+from .webaccess import WebAccessApi
 from .workflow import WorkflowApi
 
 
 class Api(CoreApi, WorkflowApi, MediaApi, SeedanceApi, ProfilesApi, FacebookApi, AdsApi, CampaignApi, StudioApi,
-          CastApi, ContentApi, MuseHubApi, SystemApi, CanvasApi, ChannelApi, McpApi, TvcApi, SetupApi):
+          CastApi, ContentApi, MuseHubApi, SystemApi, CanvasApi, ChannelApi, McpApi, TvcApi, SetupApi, McpServerApi,
+          WebAccessApi, UsersApi, UpdateApi, NgrokApi):
     """Đối tượng duy nhất đưa cho pywebview (js_api)."""
 
     def _screen_locked(self, screen: str) -> dict | None:
         """🔒 Màn bị khoá (Cài đặt → Bảo mật → Khoá màn hình) và chưa mở khoá → trả lỗi cho lệnh của màn đó."""
+        from .. import users
         from ..config import settings
 
+        if screen != "settings" and users.current() is not None:
+            return None  # 👥 tài khoản web: quyền dùng màn đã kiểm theo phân quyền → không hỏi mật khẩu quản trị
         lock = self._admin_lock()
         if screen == "settings":  # 📣 Fanpage nằm trong Cài đặt → cần Cài đặt đang mở khoá (đã đặt mật khẩu)
             if not lock.has_password():
@@ -59,6 +68,48 @@ class Api(CoreApi, WorkflowApi, MediaApi, SeedanceApi, ProfilesApi, FacebookApi,
         return {"ok": False, "locked": True, "screen": screen,
                 "error": f"Màn “{SCREEN_NAMES.get(screen, screen)}” đang khoá — nhập mật khẩu quản trị để dùng"}
 
+    # ------------------------------------------------------------------ 🗂 không gian riêng từng tài khoản
+    def space_state(self) -> dict:
+        """Không gian đang dùng + (Quản trị / cửa sổ app) danh sách không gian xem được."""
+        from .. import users
+
+        u = users.current()
+        admin = users.perms(u)["admin"]
+        names = {x["username"]: x["name"] for x in users.store().list()}
+        sp = users.space()
+        spaces = ([{"id": "", "name": users.OWNER_LABEL}] + [{"id": k, "name": v} for k, v in names.items()]) if admin else []
+        return {"ok": True, "space": sp, "name": names.get(sp, users.OWNER_LABEL) if sp else users.OWNER_LABEL,
+                "own": (u["username"] if u else "") == sp, "spaces": spaces}
+
+    def space_set(self, target: str) -> dict:
+        """Quản trị / cửa sổ app chuyển sang xem không gian của người khác (giao diện tải lại sau đó)."""
+        from .. import users
+
+        try:
+            users.set_view(target)
+        except users.UserError as exc:
+            return {"ok": False, "error": str(exc)}
+        return self.space_state()
+
+    def space_transfer(self, kind: str, item_id: str, target: str, copy: bool = False) -> dict:
+        """Quản trị: chuyển video / bộ ảnh / bài đăng / Canvas / Workflow của không gian đang xem sang không gian target
+        (copy=True: chép Canvas / Workflow, giữ bản gốc)."""
+        from .. import spaces, users
+        from ..config import settings
+
+        if not users.perms(users.current())["admin"]:
+            return {"ok": False, "error": "Chỉ Quản trị chuyển được dữ liệu"}
+        try:
+            to = spaces.transfer(str(kind or ""), str(item_id or ""), str(target or ""), settings, self._posts,
+                                 copy=bool(copy), canvases={"canvas": self._canvas, "fcanvas": self._fcanvas},
+                                 running=set(self._workflows.running_ids()))
+        except (spaces.SpaceError, OSError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:  # noqa: BLE001 — LibraryError / ImageLibraryError
+            return {"ok": False, "error": str(exc)}
+        self._emit("space_changed", {"kind": kind})
+        return {"ok": True, "target": to}
+
     def screen_locks(self) -> dict:
         """Danh sách màn bị khoá (giao diện hiện 🔒 và hỏi mật khẩu khi mở)."""
         from ..config import settings
@@ -68,7 +119,7 @@ class Api(CoreApi, WorkflowApi, MediaApi, SeedanceApi, ProfilesApi, FacebookApi,
 
 # 🔒 lệnh backend của từng màn bị chặn khi màn đó khoá (thao tác ghi / dữ liệu nhạy cảm). Lệnh đọc dùng chung với màn
 # khác (fb_state, ads_status, ads_accounts…) và đăng bài từ quy trình Canvas / lịch đã duyệt vẫn chạy bình thường.
-SCREEN_NAMES = {"settings": "Cài đặt", "ads": "Quảng cáo Facebook", "posts": "Quản lý bài đăng", "tvc": "Trợ lý TVC", "setup": "Cài đặt công cụ"}
+SCREEN_NAMES = {"settings": "Cài đặt", "ads": "Quảng cáo Facebook", "posts": "Quản lý bài đăng", "tvc": "Trợ lý TVC", "setup": "Cài đặt công cụ", "mcp": "Kết nối MCP", "users": "Người dùng"}
 SCREEN_APIS = {
     # 📣 Fanpage Facebook đã chuyển vào Cài đặt → Facebook · Meta: theo khoá Cài đặt
     "settings": ("fb_save_app", "fb_connect_token", "fb_logout", "fb_load_pages", "fb_set_connected", "fb_post"),
@@ -78,7 +129,13 @@ SCREEN_APIS = {
     "tvc": ("tvc_chat_send", "tvc_chat_answer", "tvc_chat_upload", "tvc_chat_delete", "tvc_settings_save",
             "tvc_pick_root", "tvc_ad_cancel", "tvc_chat_hide",
             "tvc_auto_start", "tvc_auto_stop", "tvc_web_images_save"),  # 🎬 Trợ lý TVC
+    "users": ("users_create", "users_update", "users_password", "users_delete", "users_group_save",
+              "users_group_delete", "users_page_access"),  # 👥 Người dùng
     "setup": ("setup_install", "setup_cancel", "setup_skill_install"),  # 🧰 Cài đặt công cụ
+    "mcp": ("mcp_server_set", "mcp_server_add_claude", "mcp_server_copy", "mcp_server_reset_token",
+            "mcp_server_clear_log", "mcp_server_approve", "mcp_server_revoke",  # 🔌 Claude điều khiển app
+            "web_access_set", "web_access_password", "web_access_logout", "web_access_clear_log",
+            "ngrok_set", "ngrok_save", "ngrok_token", "ngrok_clear_token"),  # 🌍 ngrok  # 🌐 Giao diện Web
 }
 
 
@@ -91,9 +148,32 @@ def _guard(screen: str, fn):
     return wrapped
 
 
+def _host_call(fn):
+    """Lệnh từ cửa sổ app (pywebview): chạy trong không gian cửa sổ app đang xem. Lệnh web (đã có người dùng) / luồng
+    tác vụ (đã có chủ) giữ nguyên không gian của mình."""
+    import functools
+
+    from .. import users
+
+    @functools.wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        if users.current() is not None or getattr(users._ctx, "owner", None) is not None:
+            return fn(self, *args, **kwargs)
+        prev = getattr(users._ctx, "host", False)
+        users.mark_host(True)
+        try:
+            return fn(self, *args, **kwargs)
+        finally:
+            users.mark_host(prev)
+    return wrapped
+
+
 for _screen, _names in SCREEN_APIS.items():
     for _name in _names:
         if hasattr(Api, _name):
             setattr(Api, _name, _guard(_screen, getattr(Api, _name)))
+
+for _name in [n for n in dir(Api) if not n.startswith("_") and callable(getattr(Api, n))]:
+    setattr(Api, _name, _host_call(getattr(Api, _name)))
 
 __all__ = ["Api"]

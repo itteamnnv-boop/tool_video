@@ -49,9 +49,69 @@ function hideSplash() {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, Math.max(0, minMs - performance.now()));
 }
 
+// ⟳ Khởi động lại ứng dụng: hỏi xác nhận (liệt kê việc đang chạy sẽ bị dừng) → mở bản mới, đóng bản này
+// ⟳ Làm mới (không dừng việc đang chạy): backend đọc lại cài đặt / PATH / công cụ → tải lại giao diện, quay về đúng màn
+window.refreshApp = async function refreshApp() {
+  const btn = $('#refreshBtn');
+  if (btn) btn.classList.add('spinning');
+  const r = await api('app_refresh').catch(err => ({ ok: false, error: String(err) }));
+  if (!r || r.ok === false) {
+    if (btn) btn.classList.remove('spinning');
+    toast((r && r.error) || 'Không làm mới được', 'error');
+    return;
+  }
+  const note = r.notes && r.notes.length ? `Đã làm mới — ${r.notes.join(' · ')}` : 'Đã làm mới — cấu hình đang là mới nhất';
+  try { sessionStorage.setItem('vaAfterRefresh', JSON.stringify({ view: state.view, note })); } catch { /* chỉ mất thông báo */ }
+  location.reload();
+};
+
+function afterRefresh() {  // sau khi giao diện tải lại: về đúng màn đang xem + báo đã làm mới gì
+  let data = null;
+  try { data = JSON.parse(sessionStorage.getItem('vaAfterRefresh') || 'null'); sessionStorage.removeItem('vaAfterRefresh'); } catch { data = null; }
+  if (!data) return;
+  if (data.view && data.view !== state.view) { try { navigate(data.view); } catch { /* màn không còn */ } }
+  if (data.note) toast(data.note, 'ok');
+}
+
+function toggleRestartMenu(anchor) {  // ▾ cạnh nút Làm mới: khởi động lại hẳn (cập nhật code / thư viện Python của app)
+  let menu = $('#restartMenu');
+  if (menu) { menu.remove(); return; }
+  menu = document.createElement('div');
+  menu.id = 'restartMenu';
+  menu.className = 'va-popmenu';
+  menu.innerHTML = `<button type="button" data-act="refresh">⟳ Làm mới<small>Cài đặt, PATH, công cụ, giao diện — không dừng việc đang chạy</small></button>
+    <button type="button" data-act="restart">⏻ Khởi động lại hẳn…<small>Khi cập nhật bản app mới / thư viện của app — dừng việc đang chạy</small></button>
+    ${window.UpdateUI && window.UpdateUI.allowed() ? '<button type="button" data-act="update">⬆ Kiểm tra cập nhật<small>Tải bản mới của app từ máy chủ phát hành — không cần bộ cài</small></button>' : ''}`;
+  const rc = anchor.getBoundingClientRect();
+  menu.style.top = `${rc.bottom + 6}px`;
+  menu.style.right = `${Math.max(8, window.innerWidth - rc.right)}px`;
+  document.body.appendChild(menu);
+  menu.querySelector('[data-act="refresh"]').onclick = () => { menu.remove(); window.refreshApp(); };
+  menu.querySelector('[data-act="restart"]').onclick = () => { menu.remove(); window.restartApp(); };
+  const upd = menu.querySelector('[data-act="update"]');
+  if (upd) upd.onclick = () => { menu.remove(); window.UpdateUI.open(true); };  // ⬆
+  setTimeout(() => document.addEventListener('click', function close(ev) {
+    if (!menu.contains(ev.target)) { menu.remove(); document.removeEventListener('click', close); }
+  }), 0);
+}
+
+window.restartApp = async function restartApp() {
+  let busy = { items: [] };
+  try { busy = await api('app_busy'); } catch { /* vẫn cho khởi động lại */ }
+  const items = (busy && busy.items) || [];
+  const msg = items.length
+    ? `Đang có ${items.length} việc chạy — khởi động lại sẽ DỪNG các việc này:\n\n• ${items.join('\n• ')}\n\nVẫn khởi động lại?`
+    : 'Khởi động lại ứng dụng?';
+  if (!confirm(msg)) return;
+  const r = await api('app_restart').catch(err => ({ ok: false, error: String(err) }));
+  if (!r || r.ok === false) { toast((r && r.error) || 'Không khởi động lại được', 'error'); return; }
+  toast('Đang khởi động lại…', 'ok');
+};
+
 async function init() {
   try {
     await boot();
+    afterRefresh();  // ⟳ vừa Làm mới → về đúng màn + báo đã làm mới gì
   } catch (err) {
     console.error(err);
     setTimeout(() => toast(`Khởi động gặp lỗi: ${err && err.message ? err.message : err}`, 'error'), 600);
@@ -73,7 +133,14 @@ async function boot() {
   initSidebar();
   initImages();
   initFacebook();
+  const rb = $('#refreshBtn');
+  if (rb) rb.onclick = () => window.refreshApp();
+  const rm = $('#restartMenuBtn');
+  if (rm) rm.onclick = e => { e.stopPropagation(); toggleRestartMenu(rm); };
   api('setup_check_bg').catch(() => {});  // 🧰 kiểm tra công cụ trong nền → số mục còn thiếu ở thanh bên
+  api('mcp_server_boot').catch(() => {});  // 🔌 bật lại cổng MCP nếu lần trước đang bật
+  if (!window.__VA_WEB) api('web_access_boot').then(() => api('ngrok_boot')).catch(() => {});  // 🌐 + 🌍 tự mở nếu đã chọn
+  if (window.UpdateUI) window.UpdateUI.boot();  // ⬆ bản vừa cập nhật báo "mở được" + tự kiểm tra bản mới
   initAds();
   initProfiles();
   splashStep('Đang tải Studio…');
@@ -116,6 +183,12 @@ window.applyScreenLocks = () => $$('.sb-item[data-view]').forEach(el => el.class
 let screenPass = false;
 
 function navigate(view) {
+  // 👥 giao diện web: màn ngoài quyền của tài khoản → không mở (máy chủ cũng chặn lệnh của màn đó)
+  const me = window.__VA_USER;
+  if (me && view !== 'folder' && view !== 'help' && !(me.views || []).includes(view)) {
+    toast('Tài khoản của bạn chưa được cấp quyền dùng màn này', 'warn');
+    return;
+  }
   if (view === 'folder') return api('open_output_dir');
   if (view === 'profiles') return openSettings('profiles');  // Profile trình duyệt nằm trong Cài đặt (cần mật khẩu)
   if (view === 'facebook') return openSettings('facebook');  // 📣 Fanpage Facebook nằm trong Cài đặt → Facebook · Meta
@@ -152,11 +225,13 @@ function navigate(view) {
   $('#page-channel').classList.toggle('hidden', view !== 'channel');
   if (view === 'channel') window.ChannelPage.show();
   $('#page-mcp').classList.toggle('hidden', view !== 'mcp');
-  if (view === 'mcp') window.McpPage.show();
+  if (view === 'mcp') { window.McpPage.show(); window.McpServerUI.show(); window.WebAccessUI.show(); if (window.NgrokUI) window.NgrokUI.show(); }  // + 🔌 Claude điều khiển app + 🌐 web
   $('#page-tvc').classList.toggle('hidden', view !== 'tvc');
   if (view === 'tvc') window.TvcPage.show();  // 🎬 Trợ lý TVC
   $('#page-setup').classList.toggle('hidden', view !== 'setup');
   if (view === 'setup') window.SetupPage.show();  // 🧰 Cài đặt công cụ
+  $('#page-users').classList.toggle('hidden', view !== 'users');
+  if (view === 'users') window.UsersPage.show();  // 👥 Người dùng
   $('#page-cast').classList.toggle('hidden', view !== 'cast');
   if (view === 'cast') window.CastPage.show();
   $('#page-posts').classList.toggle('hidden', view !== 'posts');
@@ -659,7 +734,7 @@ function renderFbPages() {
     <div class="fb-page ${p.connected ? 'on' : ''}" data-id="${esc(p.id)}">
       <div class="fb-ptop">
         ${p.picture ? `<img src="${esc(p.picture)}" alt="" loading="lazy">` : '<span class="fb-noavatar">👤</span>'}
-        <div class="info"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.category || '')}">${esc(p.category || 'Fanpage')}</small></div>
+        <div class="info"><b title="${esc(p.name)}">${esc(p.name)}</b><small title="${esc(p.category || '')}">${esc(p.category || 'Fanpage')}${(p.by || []).length ? ` · 🔗 ${esc(p.by.join(', '))} tự kết nối` : ''}</small></div>
         ${p.link ? '<button class="fb-open" data-act="open" type="button" title="Mở page trên Facebook">↗</button>' : ''}
       </div>
       <div class="fb-stats"><span><b>${fans(p)}</b> người theo dõi</span><span class="mono" title="ID Fanpage">ID ${esc(p.id)}</span></div>
@@ -1829,6 +1904,17 @@ async function pickAssets(kind) {
 }
 
 /* ------------------------------------------------------------------ header & license */
+// lệnh trả cài đặt mới (save_settings / pick_output_dir …). Bản web có thể trả {ok:false} (chức năng chỉ có trong cửa sổ
+// app trên máy chủ / không có quyền) → GIỮ cài đặt cũ, báo lý do (gán nhầm → “Video lưu tại: undefined”)
+function takeSettings(res) {
+  if (!res || typeof res !== 'object' || res.ok === false) {
+    toast((res && res.error) || 'Chưa lưu được cài đặt', 'warn');
+    return false;
+  }
+  state.boot.settings = res;
+  return true;
+}
+
 function renderHeader() {
   const s = state.boot.settings;
   $('#outDirChip').textContent = `Video lưu tại: ${s.output_dir}`;
@@ -2000,6 +2086,17 @@ const OfferForm = (() => {
 window.__onBackend = ({ event, data }) => {
   if (event.startsWith('mstudio_')) return window.MuseStudioPage.update(`studio_${event.slice(8)}`, data);  // Studio Muse AI
   if (event.startsWith('mhub_')) return window.MuseHubPage.update(event, data);  // Studio Muse AI · dây chuyền
+  if (event.startsWith('mcp_server_')) return window.McpServerUI && window.McpServerUI.update(event, data);  // 🔌
+  if (event === 'web_access_changed') {  // 🌐 (+ 🌍 ngrok phụ thuộc Giao diện Web)
+    if (window.NgrokUI) window.NgrokUI.update();
+    return window.WebAccessUI && window.WebAccessUI.update(event, data);
+  }
+  if (event === 'ngrok_changed') return window.NgrokUI && window.NgrokUI.update();  // 🌍
+  if (event === 'update_changed') return window.UpdateUI && window.UpdateUI.update(data);  // ⬆
+  if (event === 'users_changed') {  // 👥 quyền / tài khoản đổi → màn Người dùng + (web) quyền của mình
+    if (window.__vaRefreshMe) window.__vaRefreshMe();
+    return window.UsersPage && window.UsersPage.update();
+  }
   if (event === 'setup_changed') return window.SetupPage && window.SetupPage.update(event, data);  // 🧰
   if (event.startsWith('tvc_')) return window.TvcPage && window.TvcPage.update(event, data);  // 🎬 Trợ lý TVC
   if (event.startsWith('fcanvas_')) return window.FlowCanvasPage && window.FlowCanvasPage.update(event.slice(1), data);  // 🎬 Grok Canvas
@@ -2124,11 +2221,15 @@ const aspectClass = a => (a === '16:9' ? 'landscape' : a === '1:1' || a === '4:5
 
 function renderVideoList() {
   const list = $('#videoList');
-  if (!state.videos.length) {
-    list.innerHTML = '<div class="empty">Chưa có video nào. Nhập nội dung rồi bấm “Tạo video”.</div>';
+  const own = window.OwnerUI;  // 👥 người tạo + lọc "Của tôi" (users.js)
+  const multi = own && own.multi(state.videos);
+  const videos = own ? state.videos.filter(v => own.ok('library', v.owner)) : state.videos;
+  if (!videos.length) {
+    list.innerHTML = state.videos.length ? '<div class="empty">Bạn chưa tạo video nào.</div>'
+      : '<div class="empty">Chưa có video nào. Nhập nội dung rồi bấm “Tạo video”.</div>';
     return;
   }
-  list.innerHTML = state.videos.map(v => `
+  list.innerHTML = videos.map(v => `
     <div class="vitem ${state.selected === v.id ? 'active' : ''}" data-id="${esc(v.id)}">
       <div class="vthumb ${aspectClass(v.aspect)}">${v.thumb_url ? `<img src="${esc(thumbUrl(v.thumb_url, 240))}" alt="" loading="lazy" decoding="async">` : ''}</div>
       <div class="vinfo">
@@ -2137,12 +2238,14 @@ function renderVideoList() {
         <small class="mono tpl">◉ ${esc(v.template_name)}</small>
         <small class="mono">🔊 voice${v.bgm ? ' · ✦ SFX' : ''}${v.subtitles ? ' · CC' : ''} · ${fmtTime(v.created_at)}</small>
         ${v.has_final ? '' : '<small class="warn">Chưa xuất xong</small>'}
+        ${multi ? `<small>${own.tag(v.owner)}</small>` : ''}
       </div>
       <div class="vactions">
         <button class="btn ghost sm" data-act="detail">Chi tiết</button>
         <div class="row">
           <button class="btn ghost sq" data-act="open" title="Mở file video">↗</button>
           <button class="btn ghost sq" data-act="folder" title="Mở thư mục chứa video (chọn sẵn file)">📂</button>
+          ${window.SpaceUI && window.SpaceUI.can() ? '<button class="btn ghost sq" data-act="transfer" title="Chuyển cho tài khoản khác">⇄</button>' : ''}
           <button class="btn danger sq" data-act="delete" title="Xoá">🗑</button>
         </div>
       </div>
@@ -2171,6 +2274,7 @@ async function onVideoListClick(e) {
   if (act === 'detail') return openDetail(id);
   if (act === 'open') { const r = await api('open_video', id); if (!r.ok) toast(r.error, 'error'); return; }
   if (act === 'folder') { const r = await api('open_video_folder', id); if (!r.ok) toast(r.error, 'error'); return; }
+  if (act === 'transfer') return window.SpaceUI.transfer('video', id, refreshVideos);  // 🗂
   if (act === 'delete') {
     if (!confirm('Xoá video này khỏi thư viện (xoá cả file trên ổ đĩa)?')) return;
     const r = await api('delete_video', id);
@@ -2629,7 +2733,7 @@ function bindEvents() {
 
   $('#settingsBtn').onclick = openSettings;
   $('#outDirChip').onclick = async () => {
-    state.boot.settings = await api('pick_output_dir');
+    if (!takeSettings(await api('pick_output_dir'))) return;
     renderHeader();
     refreshVideos();
   };

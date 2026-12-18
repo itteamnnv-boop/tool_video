@@ -130,7 +130,8 @@ class AdsManager:
         return {"logged_in": bool(self._fb._data.get("user_token")),
                 "missing_permissions": [p for p in ADS_PERMISSIONS if p not in perms],
                 "objectives": {k: v["name"] for k, v in OBJECTIVES.items()},
-                "pages": [{"id": p["id"], "name": p.get("name", "")} for p in self._fb._data.get("pages", [])]}
+                "pages": [{"id": p["id"], "name": p.get("name", "")}  # 📣 chỉ page người dùng được cấp
+                          for p in self._fb._visible(self._fb._data.get("pages", []))]}
 
     def accounts(self, refresh: bool = False) -> list:
         """Tài khoản quảng cáo của người dùng — đệm 10 phút; lỗi (VD bị Meta giới hạn) mà có bản cũ thì dùng bản cũ."""

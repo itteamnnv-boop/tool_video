@@ -19,7 +19,12 @@ class TvcApi:
         return viewer
 
     def _tvcc(self):
-        agent = getattr(self, "_tvc_agent", None)
+        """👥 Mỗi không gian (Máy chủ / từng tài khoản) 1 phiên Claude + danh sách hội thoại riêng."""
+        from ..users import space
+
+        agents = self.__dict__.setdefault("_tvc_agents", {})
+        sp = space()
+        agent = agents.get(sp)
         if agent is None:
             from ..config import settings
             from ..tvc_claude import TvcClaude
@@ -31,6 +36,9 @@ class TvcApi:
                                                 fb=fb if getattr(self, "_posts", None) is not None else None,
                                                 ads=self._tvc_ads())
             atexit.register(agent.stop)  # tắt app → đóng phiên Claude Code
+            agents[sp] = agent
+            if not sp:
+                self._tvc_agent = agent  # phiên của Máy chủ (tương thích chỗ cũ)
         return agent
 
     def _tvc_ads(self):

@@ -8,6 +8,16 @@ from .common import DEFAULT_SETTINGS, HubError, MAX_IMAGES, OUT_DIR, RATIOS, STA
 
 
 class CoreMixin:
+    def _mine(self, items) -> list:
+        """👥 task / nhóm video của không gian đang dùng (Máy chủ = chưa gắn chủ)."""
+        from ..users import space
+
+        sp = space()
+        return [x for x in items if (x.get("owner") or "") == sp]
+
+    def _default_project(self) -> str:
+        return self.hub["projects"][0]["id"] if self.hub["projects"] else "default"
+
     def __init__(self, settings, emit) -> None:
         self.settings = settings  # cài đặt chung của app (thư mục video, trình duyệt)
         self._emit = emit
@@ -17,7 +27,7 @@ class CoreMixin:
         self._cancel: dict[str, threading.Event] = {}
         self._quota_busy: set[str] = set()
         self._stopped = False
-        self.hub = _read_json(_c.STORE / "hub.json", {})
+        self.hub = SpaceHub(_read_json(_c.STORE / "hub.json", {}))  # 👥 dự án / tư liệu riêng từng không gian
         self.hub.setdefault("settings", {})
         self.hub["settings"] = {**DEFAULT_SETTINGS, **self.hub["settings"]}
         self.hub.setdefault("accounts", {})  # profile_id → {enabled, threads, quota, logged_in, last_used_at}
@@ -45,7 +55,14 @@ class CoreMixin:
             _write_json(_c.STORE / "groups.json", self.groups)
 
     def _push(self) -> None:
-        self._emit("mhub_state", self.state())
+        from ..users import all_spaces, as_space, current, owner_name
+
+        if current() is not None or owner_name():  # lệnh của 1 người → chỉ không gian đó
+            self._emit("mhub_state", self.state())
+            return
+        for sp in all_spaces():  # vòng chạy nền → mỗi không gian nhận trạng thái của riêng mình
+            with as_space(sp):
+                self._emit("mhub_state", self.state())
 
     def out_root(self) -> Path:
         path = Path(self.settings.output_dir) / OUT_DIR
@@ -67,9 +84,9 @@ class CoreMixin:
                     "model": {**self.hub["model"], "images": urls(self.hub["model"]["images"])},
                     "rotate": {**self.hub["rotate"], "images": urls(self.hub["rotate"]["images"])},
                     "stopped": self._stopped,
-                    "tasks": [self._public(t) for t in self.tasks], "statuses": STATUS, "ratios": list(RATIOS), "video_seconds": list(VIDEO_SECONDS),
+                    "tasks": [self._public(t) for t in self._mine(self.tasks)], "statuses": STATUS, "ratios": list(RATIOS), "video_seconds": list(VIDEO_SECONDS),
                     "max_images": MAX_IMAGES, "out_dir": str(self.out_root()),
-                    "groups": [self._public_group(g) for g in self.groups], "bgm_dir": str(self.bgm_dir())}
+                    "groups": [self._public_group(g) for g in self._mine(self.groups)], "bgm_dir": str(self.bgm_dir())}
 
     def _public(self, t: dict) -> dict:
         base = Path(self.settings.output_dir)
@@ -132,7 +149,7 @@ class CoreMixin:
                 if p["id"] == pid:
                     p["paused"] = not p.get("paused")
         elif action == "delete":
-            if pid == "default":
+            if pid == self._default_project() or pid == "default":
                 raise HubError("Không xoá được dự án Mặc định")
             for t in self.tasks:
                 if t.get("project") == pid and t["id"] in self._cancel:
@@ -140,7 +157,7 @@ class CoreMixin:
             self.tasks = [t for t in self.tasks if t.get("project") != pid]  # file đã tải vẫn giữ trên ổ đĩa
             self.hub["projects"] = [p for p in projects if p["id"] != pid]
             if self.hub["current"] == pid:
-                self.hub["current"] = "default"
+                self.hub["current"] = self._default_project()
         self._save()
         self._wake.set()
         self._push()
@@ -155,3 +172,54 @@ class CoreMixin:
             t.setdefault("log", []).append(f"{datetime.now():%H:%M:%S} {msg}")
             t["log"] = t["log"][-40:]
             self._emit("mhub_log", {"id": task_id, "line": t["log"][-1]})
+
+
+# 👥 phần riêng từng không gian trong hub.json: dự án, dự án đang chọn, tư liệu (nhân vật, mẫu prompt, người mẫu, ảnh
+# luân phiên). Cài đặt hàng đợi + tài khoản Muse dùng chung. Máy chủ: khoá gốc như cũ; tài khoản: hub["spaces"][<tên>].
+PER_SPACE = ("projects", "current", "characters", "templates", "model", "rotate")
+
+
+def _space_default(key: str, sp: str):
+    return {"projects": [{"id": f"default-{sp}", "name": "Mặc định", "paused": False}], "current": f"default-{sp}",
+            "characters": [], "templates": [], "model": {"on": False, "images": [], "character": ""},
+            "rotate": {"on": False, "images": [], "idx": 0}}[key]
+
+
+class SpaceHub(dict):
+    def _bucket(self, key):
+        from ..users import space
+
+        sp = space() if key in PER_SPACE else ""
+        if not sp:
+            return None
+        bucket = dict.setdefault(self, "spaces", {}).setdefault(sp, {})
+        if key not in bucket:
+            bucket[key] = _space_default(key, sp)
+        return bucket
+
+    def __getitem__(self, key):
+        b = self._bucket(key)
+        return b[key] if b is not None else dict.__getitem__(self, key)
+
+    def __setitem__(self, key, value) -> None:
+        b = self._bucket(key)
+        if b is not None:
+            b[key] = value
+        else:
+            dict.__setitem__(self, key, value)
+
+    def get(self, key, default=None):
+        b = self._bucket(key)
+        return b.get(key, default) if b is not None else dict.get(self, key, default)
+
+    def setdefault(self, key, default=None):
+        b = self._bucket(key)
+        return b.setdefault(key, default) if b is not None else dict.setdefault(self, key, default)
+
+    def all_projects(self) -> list:
+        """Dự án của mọi không gian (vòng chạy: bỏ qua task của dự án đang tạm dừng)."""
+        out = list(dict.get(self, "projects") or [])
+        for b in (dict.get(self, "spaces") or {}).values():
+            out += b.get("projects") or []
+        return out
+

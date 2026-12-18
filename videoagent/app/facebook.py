@@ -137,9 +137,23 @@ class FacebookManager:
             "missing_permissions": [p for p in REQUIRED_PERMISSIONS if d.get("user_token")
                                     and p not in d.get("permissions", [])],
             "explorer_url": EXPLORER_URL,
-            "pages": [{k: p.get(k) for k in ("id", "name", "category", "picture", "fan_count", "link", "connected")}
-                      for p in d.get("pages", [])],
+            "pages": [{**{k: p.get(k) for k in ("id", "name", "category", "picture", "fan_count", "link", "connected")},
+                       "by": [b for b in (p.get("by") or []) if b]}  # 📣 người dùng tự kết nối page này (không token)
+                      for p in self._visible(d.get("pages", []))],
         }
+
+    @staticmethod
+    def _visible(pages: list) -> list:
+        """📣 Chỉ page người đang hành động được cấp (người dùng web / chủ tác vụ nền); Máy chủ / Quản trị: tất cả."""
+        from . import users
+
+        allowed = users.page_ids()
+        return list(pages) if allowed is None else [p for p in pages if str(p.get("id")) in allowed]
+
+    def all_pages(self) -> list:
+        """Mọi page đã tải (không lọc theo người dùng) — màn Người dùng (chỉ Quản trị) để phân page."""
+        return [{**{k: p.get(k) for k in ("id", "name", "picture", "connected")},
+                 "by": [b for b in (p.get("by") or []) if b]} for p in self._data.get("pages", [])]
 
     @property
     def _graph(self) -> str:
@@ -178,7 +192,8 @@ class FacebookManager:
             self._data.update(app_id=old[0], app_secret=old[1], graph_version=old[2])
             raise
         if old[0] and old[0] != app_id:  # đổi app → token cũ không còn hợp lệ
-            self._data.update(user=None, user_token="", token_expires_at=None, pages=[])
+            self._data.update(user=None, user_token="", token_expires_at=None)
+            self._merge("", [])  # bỏ page của token Quản trị; page người dùng tự kết nối giữ nguyên
         self._data["app_name"] = info.get("name", "")
         self._save()
         return self.state()
@@ -229,16 +244,13 @@ class FacebookManager:
             return 0
 
     def logout(self) -> dict:
-        self._data.update(user=None, user_token="", token_expires_at=None, pages=[], permissions=[], long_lived=False)
-        self._save()
+        self._data.update(user=None, user_token="", token_expires_at=None, permissions=[], long_lived=False)
+        self._merge("", [])  # 📣 page do người dùng tự kết nối vẫn giữ
         return self.state()
 
     # ------------------------------------------------------------------ fanpage
-    def load_pages(self) -> dict:
-        token = self._data.get("user_token")
-        if not token:
-            raise FacebookError("Chưa có User Access Token — nhập ở Cài đặt → API & kết nối")
-        connected = {p["id"] for p in self._data.get("pages", []) if p.get("connected")}
+    def _fetch_pages(self, token: str) -> list:
+        """/me/accounts của 1 User Access Token → page (kèm page token)."""
         pages, after = [], None
         while True:
             params = {"fields": "id,name,category,picture{url},fan_count,link,access_token,tasks", "limit": 100,
@@ -250,14 +262,100 @@ class FacebookManager:
                 pages.append({"id": p["id"], "name": p.get("name", ""), "category": p.get("category", ""),
                               "picture": ((p.get("picture") or {}).get("data") or {}).get("url", ""),
                               "fan_count": p.get("fan_count"), "link": p.get("link", ""),
-                              "access_token": p.get("access_token", ""), "tasks": p.get("tasks", []),
-                              "connected": p["id"] in connected})
+                              "access_token": p.get("access_token", ""), "tasks": p.get("tasks", [])})
             after = ((data.get("paging") or {}).get("cursors") or {}).get("after")
             if not (data.get("paging") or {}).get("next"):
                 break
-        self._data["pages"] = pages
+        return pages
+
+    def _merge(self, source: str, fetched: list) -> list:
+        """📣 Gộp page của 1 nguồn ("" = token Quản trị ở Cài đặt, còn lại = tên người dùng tự kết nối) vào danh sách
+        chung. Mỗi page nhớ nguồn (by) + page token theo nguồn (ưu tiên token của Quản trị); page không còn nguồn nào →
+        bỏ. Page mới: nguồn Quản trị → chưa bật kết nối (như trước); người dùng tự thêm → bật sẵn. Trả về id page của
+        nguồn này."""
+        old = {p["id"]: p for p in self._data.get("pages", [])}
+        got = {p["id"]: p for p in fetched}
+        out = []
+        for pid, p in old.items():
+            by = [b for b in (p.get("by") if p.get("by") is not None else [""]) if b != source]
+            tokens = {k: v for k, v in (p.get("tokens") or ({"": p.get("access_token", "")} if p.get("by") is None
+                                                            else {})).items() if k != source}
+            if pid in got:
+                n = got.pop(pid)
+                p = {**p, **{k: v for k, v in n.items() if k != "access_token"}}
+                by.append(source)
+                tokens[source] = n.get("access_token", "")
+                if source:  # người dùng chủ động kết nối page của mình → bật để đăng được
+                    p["connected"] = True
+            if not by:
+                continue
+            p["by"], p["tokens"] = by, tokens
+            p["access_token"] = tokens.get("") or next((t for t in tokens.values() if t), "")
+            out.append(p)
+        for pid, n in got.items():  # page mới
+            tok = n.pop("access_token", "")
+            out.append({**n, "by": [source], "tokens": {source: tok}, "access_token": tok, "connected": bool(source)})
+        self._data["pages"] = out
         self._save()
+        return [p["id"] for p in out if source in p["by"]]
+
+    def load_pages(self) -> dict:
+        token = self._data.get("user_token")
+        if not token:
+            raise FacebookError("Chưa có User Access Token — nhập ở Cài đặt → API & kết nối")
+        self._merge("", self._fetch_pages(token))
         return self.state()
+
+    # ------------------------------------------------------------------ 📣 người dùng web tự kết nối Facebook của mình
+    def member_state(self, username: str) -> dict:
+        """Facebook của 1 người dùng web — không bao giờ trả token."""
+        m = (self._data.get("members") or {}).get(username) or {}
+        return {"connected": bool(m.get("token")), "user": m.get("user"), "expires_at": m.get("expires_at"),
+                "long_lived": bool(m.get("long_lived")), "explorer_url": EXPLORER_URL,
+                "required": list(REQUIRED_PERMISSIONS),
+                "missing_permissions": [p for p in REQUIRED_PERMISSIONS if m.get("token")
+                                        and p not in (m.get("permissions") or [])],
+                "can_extend": bool(self._data["app_id"] and self._data["app_secret"]),
+                "pages": [{k: p.get(k) for k in ("id", "name", "picture", "connected")}
+                          for p in self._data.get("pages", []) if username in (p.get("by") or [])]}
+
+    def member_connect(self, username: str, token: str) -> list:
+        """Dán User Access Token của chính người dùng → kiểm tra → đổi dài hạn (nếu Quản trị đã nhập App ID/Secret) →
+        thêm các page họ quản lý. Trả về id page của người này."""
+        if not username:
+            raise FacebookError("Thiếu tài khoản")
+        token = "".join((token or "").split())
+        if len(token) < 20:
+            raise FacebookError("Hãy dán User Access Token (chuỗi bắt đầu bằng EAA…) lấy từ Graph API Explorer")
+        me = self._get("me", _force=True, fields="id,name,picture{url}", access_token=token)
+        long_lived, expires_in = False, 0
+        if self._data["app_id"] and self._data["app_secret"]:
+            token, expires_in, long_lived = self._long_lived(token)
+        if not expires_in:
+            expires_in = self._expires_in(token)
+        perms = self._get("me/permissions", _force=True, access_token=token).get("data", [])
+        self._data.setdefault("members", {})[username] = {
+            "user": {"id": me["id"], "name": me.get("name", ""),
+                     "picture": ((me.get("picture") or {}).get("data") or {}).get("url", "")},
+            "token": token, "long_lived": long_lived,
+            "permissions": [p["permission"] for p in perms if p.get("status") == "granted"],
+            "expires_at": (datetime.now() + timedelta(seconds=expires_in)).isoformat(timespec="seconds")
+            if expires_in else None}
+        return self.member_reload(username)
+
+    def member_reload(self, username: str) -> list:
+        m = (self._data.get("members") or {}).get(username) or {}
+        if not m.get("token"):
+            raise FacebookError("Chưa kết nối Facebook — dán User Access Token trước")
+        pages = self._fetch_pages(m["token"])
+        if not pages:
+            raise FacebookError("Tài khoản Facebook này không quản lý page nào (hoặc token thiếu quyền pages_show_list)")
+        return self._merge(username, pages)
+
+    def member_logout(self, username: str) -> list:
+        """Ngắt Facebook của người dùng → bỏ token + các page chỉ người này thêm."""
+        (self._data.get("members") or {}).pop(username, None)
+        return self._merge(username, [])
 
     def set_connected(self, page_id: str, connected: bool) -> dict:
         page = self._page(page_id)
@@ -269,6 +367,11 @@ class FacebookManager:
         page = next((p for p in self._data.get("pages", []) if p["id"] == page_id), None)
         if page is None:
             raise FacebookError("Không tìm thấy page — hãy tải lại danh sách")
+        from . import users
+
+        why = users.page_denied([page_id], {page_id: page.get("name", "")})  # 📣 page chưa được cấp cho người này
+        if why:
+            raise FacebookError(why)
         return page
 
     @staticmethod

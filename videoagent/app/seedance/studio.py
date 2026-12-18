@@ -15,7 +15,7 @@ from ..paths import DATA_DIR
 from .domain import PRESETS, StudioError, distribute, normalize_config, parse_prompts
 from .provider import BrowserAdapter, allowed_url
 from .notices import ACCOUNT_LIMIT_CODES
-from .store import Store, now, uid
+from .store import SpaceStore, Store, now, uid
 
 IMAGE_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
                ".gif": "image/gif", ".avif": "image/avif"}
@@ -25,7 +25,7 @@ RETRYABLE = {"failed", "cancelled", "interrupted"}
 class Studio:
     def __init__(self, settings, license_manager, emit, root=None, adapter_factory=BrowserAdapter):
         self.settings, self.license, self.emit = settings, license_manager, emit
-        self.store = Store(root or DATA_DIR / "seedance")
+        self.store = Store(root) if root else SpaceStore(DATA_DIR / "seedance")  # 👥 kho riêng từng không gian
         self.adapter_factory = adapter_factory
         self.lock = threading.RLock()
         self.stop_event = threading.Event()

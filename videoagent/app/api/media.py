@@ -11,7 +11,12 @@ from .common import _fail, _ok
 class MediaApi:
     # ------------------------------------------------------------------ tạo video
     def start_job(self, form: dict) -> dict:
-        settings.update({"last_form": form, "provider": form.get("provider", settings.get("provider"))})
+        from .. import users
+
+        if users.space():  # 👥 tài khoản: nhớ form riêng (không ghi đè Cài đặt chung của Máy chủ)
+            users.prefs_set({"last_form": form})
+        else:
+            settings.update({"last_form": form, "provider": form.get("provider", settings.get("provider"))})
         try:
             return _ok(task=self._runner.start(form))
         except (ValueError, RuntimeError) as exc:
@@ -46,7 +51,12 @@ class MediaApi:
 
     # ------------------------------------------------------------------ tạo hình ảnh
     def start_image_job(self, form: dict) -> dict:
-        settings.update({"last_image_form": form})
+        from .. import users
+
+        if users.space():
+            users.prefs_set({"last_image_form": form})
+        else:
+            settings.update({"last_image_form": form})
         try:
             return _ok(task=self._images.start(form))
         except (ValueError, RuntimeError) as exc:

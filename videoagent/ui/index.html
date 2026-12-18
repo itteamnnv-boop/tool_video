@@ -39,6 +39,7 @@
 <link rel="stylesheet" href="adbot.css">
 <link rel="stylesheet" href="channel.css">
 <link rel="stylesheet" href="mcp.css">
+<link rel="stylesheet" href="mcpserver.css">
 <link rel="stylesheet" href="musehub.css">
 <link rel="stylesheet" href="posts.css">
 <link rel="stylesheet" href="cast.css">
@@ -47,6 +48,7 @@
 <link rel="stylesheet" href="imglib.css">
 <link rel="stylesheet" href="tvc.css">
 <link rel="stylesheet" href="setup.css">
+<link rel="stylesheet" href="users.css">
 </head>
 <body>
 <div id="splash" role="status" aria-label="Đang khởi động VideoAgent">
@@ -109,6 +111,13 @@
       <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l2.5-6 5 12 2.5-6h4"/></svg></span>
       <span class="sb-label">Tiến trình hệ thống</span><span class="sb-badge hidden" id="jobsCount">0</span>
     </button>
+    <button class="sb-item top-item top-sys" id="refreshBtn" type="button" title="Làm mới — đọc lại cài đặt, PATH (công cụ vừa cài), kiểm tra lại công cụ, tải lại giao diện. Việc đang chạy không bị dừng">
+      <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></span>
+      <span class="sb-label">Làm mới</span>
+    </button>
+    <button class="sb-item top-item top-sys top-caret" id="restartMenuBtn" type="button" title="Thêm: khởi động lại hẳn ứng dụng" aria-haspopup="menu">
+      <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 10l5 5 5-5"/></svg></span>
+    </button>
     <button class="sb-item top-item top-sys top-notify" id="notifyBtn" type="button" title="Thông báo" aria-haspopup="dialog">
       <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.6 2H4.4z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg></span>
       <span class="sb-label">Thông báo</span><span class="sb-badge hidden" id="notifyCount">0</span>
@@ -161,6 +170,10 @@
   <button class="sb-item" data-view="setup" title="Cài đặt công cụ — kiểm tra / cài Node, Python, ffmpeg, Claude Code, Codex, capcut-cli, skill TVC… cho máy này">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17v3h3l5.5-5.5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.6-.6-2.3z"/></svg></span>
     <span class="sb-label">Cài đặt công cụ</span><span class="sb-badge hidden" id="sbSetupCount">0</span>
+  </button>
+  <button class="sb-item" data-view="users" title="Người dùng — tài khoản đăng nhập Giao diện Web, vai trò, quyền từng màn, giới hạn lượt">
+    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.4.2 4 1.7 4.5 4.3"/></svg></span>
+    <span class="sb-label">Người dùng</span>
   </button>
   <button class="sb-item" data-view="mcp" title="Kết nối MCP — nối app với nguồn dữ liệu (thư mục, cơ sở dữ liệu, Drive…); Trợ lý Canvas chỉ đọc qua các công cụ bạn cho phép">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3v4M15 3v4"/><rect x="6" y="7" width="12" height="6" rx="2"/><path d="M12 13v3a4 4 0 0 1-4 4H6"/></svg></span>
@@ -610,7 +623,14 @@
 </section>
 
 <section class="panel page hidden" id="page-mcp">
+  <div id="mcpServerBox"></div>
+  <div id="webAccessBox"></div>
+  <div id="ngrokBox"></div>
   <div id="mcpBody"></div>
+</section>
+
+<section class="panel page hidden" id="page-users">
+  <div id="usersBody"></div>
 </section>
 
 <section class="panel page hidden" id="page-setup">
@@ -869,7 +889,11 @@
       <h2>Danh sách workflow</h2>
       <p class="muted">Quy trình sản xuất video của bạn — làm 1 lần, đổi input rồi chạy lại mãi mãi.</p>
     </div>
-    <button class="btn primary" id="wflNew" type="button">+ Tạo workflow</button>
+    <div class="row">
+      <button class="btn ghost" id="wflBackupAll" type="button" title="Sao lưu TẤT CẢ Workflow, Canvas và Grok Canvas của tài khoản này vào 1 tệp .zip">⬇ Sao lưu tất cả</button>
+      <button class="btn ghost" id="wflRestore" type="button" title="Khôi phục từ tệp .zip đã sao lưu — luôn tạo bản mới, không ghi đè">⬆ Khôi phục</button>
+      <button class="btn primary" id="wflNew" type="button">+ Tạo workflow</button>
+    </div>
   </div>
   <div class="camp-stats" id="wflStats"></div>
   <div class="camp-filters wfl-filters">
@@ -1017,6 +1041,9 @@
 <script src="adbot.js"></script>
 <script src="channel.js"></script>
 <script src="mcp.js"></script>
+<script src="mcpserver.js"></script>
+<script src="webaccess.js"></script>
+<script src="ngrok.js"></script>
 <script src="adreq.js"></script>
 <script src="zalo.js"></script>
 <script src="musehub/core.js"></script>
@@ -1035,5 +1062,7 @@
 <script src="canvas.js"></script>
 <script src="tvc.js"></script>
 <script src="setup.js"></script>
+<script src="update.js"></script>
+<script src="users.js"></script>
 </body>
 </html>

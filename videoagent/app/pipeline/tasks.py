@@ -52,6 +52,8 @@ class TaskPool:
         self._tasks: dict[str, Task] = {}
         self._cond = threading.Condition()
         self._seq = 0
+        self._turn = 0  # 👥 đếm lượt bắt đầu chạy — chia lượt luân phiên giữa người dùng
+        self._last_turn: dict[str, int] = {}  # người → lượt bắt đầu gần nhất
         self._local = threading.local()
 
     # ------------------------------------------------------------------ truy vấn
@@ -78,9 +80,12 @@ class TaskPool:
 
     # ------------------------------------------------------------------ điều khiển
     def submit(self, title: str, target, *args, meta: dict | None = None, profile: str = "") -> str:
+        from ..users import owner_name  # 👥 người tạo (web) / chủ tác vụ cha → hiện ở ⏳, lọc "Của tôi"
+
         with self._cond:
             self._seq += 1
-            task = Task(f"{self._prefix or 'v'}{self._seq}", title[:120], {**(meta or {}), "profile": profile})
+            task = Task(f"{self._prefix or 'v'}{self._seq}", title[:120],
+                        {"owner": owner_name(), **(meta or {}), "profile": profile})
             self._tasks[task.id] = task
             self._trim()
         threading.Thread(target=self._worker, args=(task, profile, target, args), daemon=True,
@@ -186,14 +191,34 @@ class TaskPool:
                 if task.cancel_event.is_set():
                     raise Cancelled()
                 running = sum(1 for t in self._tasks.values() if t.status == "running")
-                if running < max(1, int(self._limit() or 1)):
+                if running < max(1, int(self._limit() or 1)) and self._next_queued() is task:
                     task.status = "running"
                     task.status_text = "Bắt đầu"
+                    self._turn += 1
+                    self._last_turn[task.meta.get("owner") or ""] = self._turn
+                    self._cond.notify_all()  # tác vụ chờ khác tính lại lượt kế tiếp
                     return
                 self._cond.wait(0.5)
 
+    def _next_queued(self) -> Task | None:
+        """👥 Chia lượt công bằng: có chỗ trống thì tác vụ chờ của người đang chạy ÍT tác vụ nhất được chạy trước;
+        bằng nhau → người được bắt đầu tác vụ lâu nhất (luân phiên); cùng người → tác vụ tạo trước. Gọi khi giữ self._cond."""
+        waiting = [t for t in self._tasks.values() if t.status == "queued" and not t.cancel_event.is_set()]
+        if not waiting:
+            return None
+        busy: dict = {}
+        for t in self._tasks.values():
+            if t.status == "running":
+                key = t.meta.get("owner") or ""
+                busy[key] = busy.get(key, 0) + 1
+        return min(waiting, key=lambda t: (busy.get(t.meta.get("owner") or "", 0),  # min giữ thứ tự tạo khi bằng nhau
+                                           self._last_turn.get(t.meta.get("owner") or "", 0)))
+
     def _worker(self, task: Task, profile: str, target, args) -> None:
+        from ..users import set_task_owner
+
         self._local.task = task
+        set_task_owner(task.meta.get("owner"))  # video / ảnh lưu ra trong luồng này mang tên người tạo
         try:
             self._wait_slot(task)
         except Cancelled:
@@ -219,3 +244,4 @@ class TaskPool:
         finally:
             self._local.task = None
             self._local.extra = []
+            set_task_owner(None)

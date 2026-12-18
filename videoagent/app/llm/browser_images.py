@@ -19,7 +19,9 @@ from .grok_imagine import (FETCH_BLOB_JS, IMAGINE_URL, LOGIN_ERROR, PROGRESS_JS,
 
 # Ảnh kết quả: ảnh đủ lớn đã tải xong (bỏ icon, avatar, ảnh xem trước nhỏ), trong vùng `scope`,
 # trừ ảnh nằm trong `exclude` (vd. ảnh tham chiếu trong tin nhắn của người dùng)
-IMAGES_JS = """({scope, exclude}) => [...document.querySelectorAll(scope ? scope + ' img' : 'img')]
+# (scope có thể là danh sách bộ chọn "a, b" → dùng closest() thay vì ghép chuỗi "scope img")
+IMAGES_JS = """({scope, exclude}) => [...document.querySelectorAll('img')]
+  .filter(i => !scope || i.closest(scope))
   .filter(i => i.complete && i.naturalWidth >= 400 && i.naturalHeight >= 400)
   .filter(i => !exclude || !i.closest(exclude))
   .map(i => i.currentSrc || i.src).filter(Boolean)"""
@@ -36,8 +38,14 @@ CANVAS_JS = """src => {
 # tìm trong toàn vùng hội thoại, trừ tin nhắn người dùng, ô soạn tin, thanh bên.
 CHATGPT_SCOPE = "main"
 # Ảnh tham chiếu người dùng gửi có alt "User attachment" (không nằm trong khung data-message-author-role=user)
-CHATGPT_EXCLUDE = "[data-message-author-role='user'], form, nav, header, img[alt*='attachment' i]"
-CHATGPT_GENERATED = "[data-testid*='generated-image']"  # khối ảnh ChatGPT tạo ra (alt "Generated image N")
+# (giao diện 10/2026 bỏ data-message-author-role: tin nhắn người dùng = [data-chatgpt-search-unit-key$=':user'])
+CHATGPT_EXCLUDE = ("[data-message-author-role='user'], [data-chatgpt-search-unit-key$=':user'], form, nav, header, "
+                   "img[alt*='attachment' i]")
+# CHỈ nhận ảnh ở đây: khối ảnh ChatGPT tạo ra (alt "Generated image N") hoặc ảnh trong câu trả lời của ChatGPT.
+# Dò thật 12/2026: tin nhắn người dùng + ảnh tạo ra nằm CHUNG 1 lượt [data-talvt-turn-state], ô soạn không phải <form>
+# → ảnh tham chiếu vừa gửi (chưa kịp gắn nhãn) từng bị nhận nhầm làm kết quả; nay không bao giờ lấy ảnh ngoài các khối này.
+CHATGPT_GENERATED = ("[data-testid*='generated-image'], img[alt^='Generated image' i], "
+                     "[data-chatgpt-search-unit-key$=':assistant'], [data-message-author-role='assistant']")
 CHATGPT_BUSY = "button[data-testid='stop-button']"
 CHATGPT_LOGIN = "button[data-testid='login-button']"
 GEMINI_SCOPE = "model-response"
@@ -67,10 +75,17 @@ def _images(page, scope: str, exclude: str = "") -> list[str]:
 
 
 def _wait_for_images(page, before: set, count: int, timeout_s: int, check_cancel, log, *, scope: str = "",
-                     busy: str = "", exclude: str = "", prefer: str = "") -> list[str]:
-    """Chờ ảnh mới xuất hiện và ổn định (đủ số lượng, hết % tiến trình, hết trạng thái 'đang tạo')."""
+                     busy: str = "", exclude: str = "", prefer: str = "", strict: bool = False, pending=None,
+                     memo: dict | None = None, pending_cap: float = 60) -> list[str]:
+    """Chờ ảnh mới xuất hiện và ổn định (đủ số lượng, hết % tiến trình, hết trạng thái 'đang tạo').
+    prefer: chỉ lấy ảnh trong các khối này nếu có; strict=True: KHÔNG BAO GIỜ lấy ảnh ngoài các khối này.
+    pending(page) → "state" = trang báo chắc chắn đang vẽ (chờ tiếp, như nút Dừng); giá trị đúng khác = chỉ là dấu hiệu
+    chữ trên trang → ảnh mới đã đứng yên ≥ pending_cap giây thì vẫn nhận (chữ có thể sót lại → không chờ mãi).
+    memo: giữ trạng thái "ảnh đứng yên từ lúc nào" qua nhiều lần gọi nối tiếp (bên gọi chia nhỏ thời gian chờ)."""
     deadline = time.time() + timeout_s
-    stable, since, last_pct = (), 0.0, None
+    memo = memo if memo is not None else {}
+    stable, since = memo.get("stable", ()), memo.get("since", 0.0)
+    last_pct = None
     while time.time() < deadline:
         check_cancel()
         pct = page.evaluate(PROGRESS_JS)
@@ -78,16 +93,27 @@ def _wait_for_images(page, before: set, count: int, timeout_s: int, check_cancel
             log(f"Đang tạo ảnh {pct}%")
         last_pct = pct
         generating = bool(busy) and page.locator(busy).count() > 0 and page.locator(busy).first.is_visible()
+        soft = False  # "đang vẽ" chỉ do dấu hiệu trên trang (không có nút Dừng)
+        if not generating and pending is not None:
+            try:
+                state = pending(page)
+            except PWError:
+                state = False
+            generating, soft = bool(state), bool(state) and state != "state"
         fresh = list(dict.fromkeys(src for src in _images(page, scope, exclude) if src not in before))
         if prefer:  # có ảnh trong khối ưu tiên (vd. khối ảnh tạo ra của ChatGPT) thì chỉ lấy các ảnh đó
             preferred = [src for src in _images(page, prefer) if src in fresh]
-            fresh = preferred or fresh
+            fresh = preferred if (preferred or strict) else fresh
         if fresh:
             key = tuple(fresh)
             if key != stable:
                 stable, since = key, time.time()
+                memo.update(stable=stable, since=since)
             elif not generating and ((len(fresh) >= count and pct is None and time.time() - since > 3)
                                      or time.time() - since > 20):
+                return fresh[:count]
+            elif soft and time.time() - since >= pending_cap:
+                log(f"Ảnh đã đứng yên {int(time.time() - since)} giây dù trang vẫn báo đang vẽ — lấy ảnh này", "warn")
                 return fresh[:count]
         page.wait_for_timeout(2000)
     seen = page.evaluate("() => [...document.images].filter(i => i.naturalWidth >= 400).length")
@@ -261,10 +287,20 @@ def chatgpt_images(prompt: str, *, aspect: str, count: int, images: list[Path], 
                 previous = _chatgpt_last_reply(page)
                 _chatgpt_send(page, site, message, check_cancel, log)
                 log(f"Đã gửi prompt — ChatGPT đang tạo ảnh {i + 1}/{count} (thường mất 30–90 giây)…")
-                src = _chatgpt_wait_image(page, site, before, previous, timeout_s, check_cancel, log,
-                                          fresh=CHATGPT_NO_SOURCE.format(aspect=aspect) if not images else "",
-                                          retry=CHATGPT_RETRY.format(aspect=aspect))
-                results.append(_download(ctx, page, src))
+                data = b""
+                for _attempt in range(3):  # ảnh tải về hỏng (bản xem trước, blob đã thu hồi…) → chờ ảnh khác
+                    src = _chatgpt_wait_image(page, site, before, previous, timeout_s, check_cancel, log,
+                                              fresh=CHATGPT_NO_SOURCE.format(aspect=aspect) if not images else "",
+                                              retry=CHATGPT_RETRY.format(aspect=aspect))
+                    data = _download(ctx, page, src)
+                    if _is_image(data):
+                        break
+                    log("Ảnh nhận từ ChatGPT không đọc được — chờ ChatGPT vẽ xong rồi lấy lại", "warn")
+                    before.add(src)
+                    page.wait_for_timeout(3000)
+                else:
+                    raise LLMError("Không lấy được ảnh hợp lệ từ ChatGPT (ảnh tải về bị hỏng) — thử lại")
+                results.append(data)
                 log(f"Đã nhận ảnh {i + 1}/{count} từ ChatGPT")
             return results
         finally:
@@ -294,10 +330,38 @@ CHATGPT_RETRY = ("Hãy thử tạo lại ảnh đó một lần nữa: tạo 1 �
                  "chỉ giữ chủ thể và bối cảnh chính. Chỉ trả về ảnh.")
 CHATGPT_MAX_RETRY = 2
 CHATGPT_WORKING = re.compile(r"(creating image|generating|đang tạo (hình )?ảnh|image created|đã tạo ảnh)", re.I)
-CHATGPT_REPLY_JS = """() => {
-  const msgs = [...document.querySelectorAll("[data-message-author-role='assistant']")];
-  return msgs.length ? msgs[msgs.length - 1].innerText : '';
+CHATGPT_REPLY_JS = r"""() => {
+  const msgs = [...document.querySelectorAll(
+    "[data-chatgpt-search-unit-key$=':assistant'], [data-message-author-role='assistant']")];
+  return msgs.length ? msgs[msgs.length - 1].innerText.replace(/^\s*ChatGPT said:\s*/i, '') : '';
 }"""
+# ChatGPT còn đang vẽ ảnh (giao diện mới vẽ ở chế độ nền: KHÔNG có nút Dừng, chỉ hiện "Sketching it out… 47%" kèm
+# ảnh xem trước). Dò thật 12/2026: MỖI LƯỢT hỏi–đáp là 1 [data-talvt-turn-state] chứa CẢ tin nhắn người dùng lẫn ảnh
+# tạo ra (img alt "Generated image N" trong [data-testid=generated-image-preview]), không có khối assistant →
+# lượt cuối chưa "complete" = "state" (chắc chắn đang vẽ); đã complete mà phần trả lời còn chữ đang vẽ = "text".
+# (Không dùng "%": dễ khớp nhầm chữ thường; bỏ phần tin nhắn người dùng vì prompt có thể chứa chữ "tạo ảnh".)
+CHATGPT_PENDING_JS = r"""() => {
+  const turns = [...document.querySelectorAll('[data-talvt-turn-state]')];
+  const last = turns[turns.length - 1];
+  if (!last) return false;
+  if (last.getAttribute('data-talvt-turn-state') !== 'complete') return 'state';
+  const reply = last.cloneNode(true);
+  reply.querySelectorAll("[data-chatgpt-search-unit-key$=':user'], [data-message-author-role='user']")
+    .forEach(e => e.remove());
+  return /(sketching|creating image|generating image|adding (the )?(final )?details|finishing up|đang (tạo|vẽ|phác) ảnh)/i
+    .test(reply.textContent || '') ? 'text' : false;
+}"""
+IMAGE_MAGIC = (b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"GIF8")  # PNG, JPEG, WEBP, GIF
+
+
+def _chatgpt_pending(page):
+    """"state" = lượt cuối chưa xong (chắc chắn đang vẽ) · "text" = chỉ còn chữ đang vẽ · False = xong."""
+    return page.evaluate(CHATGPT_PENDING_JS) or False
+
+
+def _is_image(data: bytes) -> bool:
+    """Tệp tải về đúng là ảnh (không phải trang lỗi / dữ liệu rỗng của bản xem trước)."""
+    return bool(data) and len(data) > 1000 and data.startswith(IMAGE_MAGIC)
 
 
 def _chatgpt_busy(page) -> bool:
@@ -368,18 +432,25 @@ def _chatgpt_wait_image(page, site, before: set, previous: str, timeout_s: int, 
     (tối đa CHATGPT_MAX_AUTO lần); từ chối hẳn → báo lỗi kèm câu ChatGPT nói (thay vì chờ tới hết giờ)."""
     deadline = time.time() + timeout_s
     replies, seen, retries = 0, "", 0
+    memo: dict = {}  # "ảnh đứng yên từ lúc nào" giữ qua các lượt chờ 30 giây
     while True:
         left = deadline - time.time()
         if left <= 0:
             raise LLMError("ChatGPT chưa tạo xong ảnh (hết thời gian chờ)")
         try:
             return _wait_for_images(page, before, 1, min(30, left), check_cancel, log, scope=CHATGPT_SCOPE,
-                                    busy=CHATGPT_BUSY, exclude=CHATGPT_EXCLUDE, prefer=CHATGPT_GENERATED)[0]
+                                    busy=CHATGPT_BUSY, exclude=CHATGPT_EXCLUDE, prefer=CHATGPT_GENERATED,
+                                    strict=True, pending=_chatgpt_pending, memo=memo)[0]
         except LLMError:
             pass  # 30 giây chưa có ảnh → xem ChatGPT đang nói gì
         busy = page.locator(CHATGPT_BUSY)
         if busy.count() and busy.first.is_visible():
             continue
+        try:
+            if _chatgpt_pending(page):  # vẫn đang vẽ (chưa có nút Dừng) → không coi câu chữ là câu trả lời cuối
+                continue
+        except PWError:
+            pass
         text = _chatgpt_last_reply(page)
         if not text or text == previous or CHATGPT_WORKING.search(text):
             continue

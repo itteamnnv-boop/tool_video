@@ -36,7 +36,7 @@ def summary(job_dir: Path, meta: dict) -> dict:
             files.append({"name": name, "url": f"/media/{IMAGES_DIR}/{quote(job_dir.name)}/{quote(name)}"
                                                   f"?v={int(path.stat().st_mtime)}"})
     return {**{k: meta.get(k) for k in ("id", "title", "prompt", "engine", "engine_name", "aspect", "created_at")},
-            "files": files}
+            "files": files, "owner": meta.get("owner") or ""}
 
 
 def list_images(output_dir: Path) -> list[dict]:

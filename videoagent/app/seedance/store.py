@@ -17,6 +17,32 @@ def uid():
     return uuid.uuid4().hex
 
 
+class SpaceStore:
+    """👥 Mỗi không gian (Máy chủ / từng tài khoản) 1 kho Seedance riêng: <gốc>[/_users/<tên>]/studio.sqlite3 — chọn
+    theo không gian của luồng đang chạy (luồng gửi / tải video kế thừa không gian của người bấm)."""
+
+    def __init__(self, base):
+        self.base = Path(base)
+        self._stores = {}
+        self._lock = threading.Lock()
+
+    def _store(self) -> "Store":
+        from ..users import scoped
+
+        root = scoped(self.base)
+        with self._lock:
+            if root not in self._stores:
+                self._stores[root] = Store(root)
+            return self._stores[root]
+
+    @property
+    def root(self) -> Path:
+        return self._store().root
+
+    def __getattr__(self, name):
+        return getattr(self._store(), name)
+
+
 class Store:
     def __init__(self, root):
         self.root = Path(root)

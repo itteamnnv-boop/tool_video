@@ -7,7 +7,7 @@
 
   const S = { st: null, loading: false, poll: null, showLog: false, report: '', hinted: false };
   const root = () => $('#setupBody');
-  const ICON = { ok: '✓', missing: '✗', old: '⚠', login: '🔑', unknown: '?' };
+  const ICON = { ok: '✓', missing: '✗', old: '⚠', login: '🔑', unknown: '?', optional: '–' };
   const GROUP_IC = { base: '🧱', cli: '⌨', tvc: '🎬', extra: '➕' };
 
   async function call(name, ...args) {
@@ -75,14 +75,17 @@
     }
     if (r.open && r.state !== 'ok') acts.push(`<button class="btn ghost sm" type="button" data-open="${esc(r.open)}">Mở cài đặt</button>`);
     if (r.url && r.state !== 'ok') acts.push(`<a class="btn ghost sm" href="${esc(r.url)}" title="Trang tải / hướng dẫn">Hướng dẫn ↗</a>`);
-    const st = current ? 'run' : r.state;
+    // mục tuỳ chọn chưa cài: không phải lỗi → xám, không đỏ
+    const optional = !r.need && r.state === 'missing';
+    const st = current ? 'run' : optional ? 'optional' : r.state;
+    const label = current ? 'Đang cài…' : optional ? 'Chưa cài — tuỳ chọn' : r.state_label || '';
     return `<div class="stp-row ${st}" data-row="${esc(r.key)}">
-      <span class="stp-st ${st}" title="${esc(r.state_label || '')}">${current ? '<i class="stp-spin"></i>' : ICON[r.state] || '?'}</span>
+      <span class="stp-st ${st}" title="${esc(label)}">${current ? '<i class="stp-spin"></i>' : ICON[st] || '?'}</span>
       <div class="stp-main"><div class="stp-name"><b>${esc(r.name)}</b>${r.need ? '' : '<span class="stp-opt">tuỳ chọn</span>'}
           ${r.version ? `<span class="stp-ver">${esc(r.version)}</span>` : ''}${queued ? '<span class="stp-opt">trong hàng đợi</span>' : ''}</div>
         <div class="stp-meta">${(r.used || []).map(u => `<span>${esc(u)}</span>`).join('')}</div>
         ${r.detail || (r.state !== 'ok' && r.path) ? `<small class="stp-detail">${esc(r.detail || '')}${r.state !== 'ok' && r.path ? ` · ${esc(r.path)}` : ''}</small>` : ''}</div>
-      <span class="stp-label ${st}">${esc(current ? 'Đang cài…' : r.state_label || '')}</span>
+      <span class="stp-label ${st}">${esc(label)}</span>
       <div class="stp-row-acts">${acts.join('')}</div></div>`;
   }
 
@@ -111,6 +114,8 @@
         ${job.running ? '<button class="btn ghost sm stp-stop" type="button" data-cancel>⏹ Dừng</button>' : ''}</header>
       <div class="stp-bar"><i style="width:${total ? Math.round((done / total) * 100) : 0}%"></i></div>
       ${bad.length ? `<ul class="stp-errs">${bad.map(d => `<li><b>${esc(d.name)}</b>: ${esc(d.error)}</li>`).join('')}</ul>` : ''}
+      ${!job.running && (job.done || []).some(d => d.ok) ? `<div class="stp-restart">↻ Bấm Làm mới để app nhận công cụ vừa cài (nạp lại PATH, kiểm tra lại) — việc đang chạy không bị dừng.
+        <span class="stp-sp"></span><button class="btn ghost sm" type="button" data-restart>⟳ Làm mới</button></div>` : ''}
       ${S.showLog ? `<pre class="stp-log" data-logbox>${esc((job.log || []).join('\n'))}</pre>` : ''}</section>`;
   }
 
@@ -182,6 +187,7 @@
     on('[data-update]', b => install([b.dataset.update], 'update'));
     on('[data-cancel]', async () => { const r = await call('setup_cancel'); if (r) { S.st = r.state; render(); } });
     on('[data-log]', () => { S.showLog = !S.showLog; render(); });
+    on('[data-restart]', () => window.refreshApp && window.refreshApp());
     on('[data-login]', async b => {
       const r = await call('setup_login', b.dataset.login);
       if (r) toast('Đã mở cửa sổ đăng nhập — làm xong bấm ↻ Kiểm tra lại', 'ok');

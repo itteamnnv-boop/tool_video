@@ -37,10 +37,16 @@ def preview_html(template_id: str, aspect: str) -> str | None:
 
 
 class Handler(BaseHTTPRequestHandler):
+    HOST = True  # máy chủ nội bộ của cửa sổ app → không gian cửa sổ app đang xem (Giao diện Web: theo người đăng nhập)
+
     def log_message(self, fmt, *args) -> None:
         log.debug(fmt, *args)
 
     def do_GET(self) -> None:
+        if self.HOST:
+            from .users import mark_host
+
+            mark_host(True)
         parts = urlsplit(self.path)
         path = unquote(parts.path)
         if path.startswith("/tpl/") and "/asset/" in path:
@@ -82,7 +88,9 @@ class Handler(BaseHTTPRequestHandler):
             # 📸 khung mẫu của mẫu dự án Studio (chỉ ảnh)
             if Path(path).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
                 return self.send_error(404)
-            base, rel = DATA_DIR / "studio_kinds_frames", path[len("/kind-frame/"):]
+            from .studio_kinds import FRAMES_DIR  # 👥 theo không gian
+
+            base, rel = FRAMES_DIR, path[len("/kind-frame/"):]
         elif path.startswith("/post-media/"):
             # Quản lý bài đăng: chỉ phục vụ ảnh / video của bài (không bao giờ trả posts.json)
             if Path(path).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".m4v"):
@@ -103,9 +111,13 @@ class Handler(BaseHTTPRequestHandler):
 
             if Path(path).suffix.lower() not in MEDIA_EXT:
                 return self.send_error(404)
-            base, rel = Path(str(settings.get("tvc_root") or "D:/CapCut")).expanduser(), path[len("/tvc/"):]
+            from .users import scoped
+
+            base, rel = scoped(Path(str(settings.get("tvc_root") or "D:/CapCut")).expanduser()), path[len("/tvc/"):]
         elif path.startswith("/seedance-image/"):
-            base, rel = DATA_DIR / "seedance" / "images", path[len("/seedance-image/"):]
+            from .users import scoped
+
+            base, rel = scoped(DATA_DIR / "seedance") / "images", path[len("/seedance-image/"):]
         elif path.startswith("/media/"):
             base, rel = settings.output_dir, path[len("/media/"):]
         else:

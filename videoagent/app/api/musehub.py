@@ -74,6 +74,40 @@ class MuseHubApi:
         open_path(self._muse_hub.bgm_dir())
         return _ok()
 
+    def mhub_bgm_add(self, paths: list) -> dict:
+        """🌐 Giao diện Web: chép tệp nhạc vừa tải lên vào thư mục nhạc nền của không gian đang dùng (thay "Chọn thư mục"
+        — hộp chọn thư mục chỉ có trên máy chạy app). Từ web chỉ nhận tệp trong thư mục tải lên của web."""
+        import shutil
+        from pathlib import Path
+
+        from .. import osutil
+        from ..web_access import UPLOADS
+
+        exts = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac"}
+        dest = self._muse_hub.bgm_dir()
+        added = []
+        for raw in list(paths or [])[:50]:
+            src = Path(str(raw or ""))
+            try:
+                src = src.resolve(strict=True)
+            except OSError:
+                continue
+            if src.suffix.lower() not in exts or not src.is_file():
+                continue
+            if osutil.in_web() and not src.is_relative_to(UPLOADS.resolve()):
+                continue
+            name = src.name.split("_", 1)[1] if osutil.in_web() and "_" in src.name else src.name
+            target = dest / name
+            i = 1
+            while target.exists():
+                target = dest / f"{Path(name).stem}-{i}{Path(name).suffix}"
+                i += 1
+            shutil.copy2(src, target)
+            added.append(target.name)
+        if not added:
+            return _fail("Chưa có tệp nhạc hợp lệ (mp3, wav, m4a, aac, ogg, flac)")
+        return _ok(added=added, state=self._muse_hub.state())
+
     # ---- LadiPage → 3 kịch bản
     def mhub_ladi_fetch(self, url: str) -> dict:
         """Đọc landing page: tên sản phẩm, ảnh, giá, chữ trên trang (chỉ là dữ liệu)."""

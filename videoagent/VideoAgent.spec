@@ -19,12 +19,19 @@ tmp_ret = collect_all('clr_loader')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('yt_dlp')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+tmp_ret = collect_all('mcp', filter_submodules=lambda n: not n.startswith('mcp.cli'))  # 🔌 VideoAgent MCP (bỏ mcp.cli: cần typer, app không dùng)
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+tmp_ret = collect_all('uvicorn')
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+tmp_ret = collect_all('segno')  # 🌐 Giao diện Web: mã QR
+datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('curl_cffi')  # yt-dlp giả lập Chrome (TikTok)
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 tmp_ret = collect_all('claude_agent_sdk')  # 🎬 Trợ lý TVC (Claude Code chạy skill, kèm claude.exe)
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 # 🧰 Cài đặt công cụ / thư viện nạp trễ (import trong hàm) — khai báo để PyInstaller chắc chắn đóng gói
-hiddenimports += ['app.setup_tools', 'app.api.setup', 'app.tvc_claude', 'app.tvc_fb', 'app.tvc_ads', 'anthropic',
+hiddenimports += ['app.setup_tools', 'app.api.setup', 'app.tvc_claude', 'app.tvc_fb', 'app.tvc_ads', 'app.mcp_server', 'app.api.mcpserver', 'app.web_access', 'app.web_files', 'app.board_backup', 'app.api.backup', 'app.api.webaccess', 'app.users', 'app.api.users', 'app.spaces', 'app.updater', 'app.api.update', 'app.ngrok_tunnel', 'app.api.ngrok',
+    'cryptography.hazmat.primitives.asymmetric.ed25519', 'anthropic',
                   'google.genai', 'markdown', 'jinja2']
 
 

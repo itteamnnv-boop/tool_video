@@ -32,7 +32,9 @@ class TvcAssistant:
 
     # ------------------------------------------------------------------ đường dẫn / môi trường
     def root(self) -> Path:
-        return Path(str(self.settings.get("tvc_root") or "D:/CapCut")).expanduser()
+        from .users import scoped  # 👥 mỗi tài khoản 1 thư mục dự án TVC riêng (<thư mục TVC>/_users/<tên>)
+
+        return scoped(Path(str(self.settings.get("tvc_root") or "D:/CapCut")).expanduser())
 
     @staticmethod
     def skills_dir() -> Path:

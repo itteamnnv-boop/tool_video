@@ -1585,6 +1585,13 @@
     L.bound = true;
     ['wflSearch', 'wflStatus', 'wflSort'].forEach(id => $(`#${id}`).addEventListener(id === 'wflSearch' ? 'input' : 'change', renderList));
     $('#wflNew').onclick = () => { navigate('workflow'); setTimeout(openNewDialog, 50); };
+    $('#wflBackupAll').onclick = async () => {
+      const full = await window.BackupUI.ask('Sao lưu tất cả Workflow, Canvas, Grok Canvas');
+      if (full !== null) await window.BackupUI.run(api('wf_backup_all', full));
+    };
+    $('#wflRestore').onclick = async () => {
+      if (window.BackupUI.restored(await api('wf_restore').catch(err => ({ ok: false, error: String(err) })))) showList();
+    };
     $('#wflPresets').onclick = async e => {
       const p = e.target.closest('[data-preset]');
       if (!p) return;
@@ -1606,6 +1613,8 @@
         toast('Đã nhân bản workflow', 'ok');
         return showList();
       }
+      if (act === 'backup') { await window.BackupUI.run(api('wf_backup', id)); return; }
+      if (act === 'give') return window.SpaceUI.transfer('workflow', id, () => showList());
       if (act === 'stop') { await api('wf_cancel', id); toast('Đang dừng…', 'warn'); return; }
       if (act === 'del') {
         const wf = L.list.find(w => w.id === id);
@@ -1659,6 +1668,8 @@
           <button class="btn ghost sm" data-act="open" type="button">Mở</button>
           ${s === 'running' ? '<button class="btn danger sm" data-act="stop" type="button">■ Dừng</button>' : '<button class="btn primary sm" data-act="run" type="button">▶ Chạy</button>'}
           <button class="btn ghost sm sq" data-act="dup" type="button" title="Nhân bản">⧉</button>
+          <button class="btn ghost sm sq" data-act="backup" type="button" title="Sao lưu workflow này ra tệp .zip (kèm ảnh / video đầu vào)">⬇</button>
+          ${window.SpaceUI && window.SpaceUI.can() ? '<button class="btn ghost sm sq" data-act="give" type="button" title="Chép / chuyển cho tài khoản khác">👥</button>' : ''}
           <button class="btn ghost sm sq" data-act="del" type="button" title="Xoá">🗑</button></div>
       </div>`;
     }).join('') : `<div class="empty">${L.list.length ? 'Không có workflow khớp bộ lọc.' : 'Chưa có workflow nào — bấm “+ Tạo workflow” hoặc chọn một mẫu bên dưới.'}</div>`;

@@ -62,6 +62,10 @@ pyinstaller --noconfirm --clean --windowed \
   --collect-all yt_dlp \
   --collect-all curl_cffi \
   --collect-all claude_agent_sdk \
+  --collect-all mcp \
+  --collect-all uvicorn \
+  --hidden-import app.mcp_server --hidden-import app.api.mcpserver \
+  --collect-all segno --hidden-import app.web_access --hidden-import app.web_files --hidden-import app.board_backup --hidden-import app.api.backup --hidden-import app.api.webaccess --hidden-import app.users --hidden-import app.api.users --hidden-import app.spaces --hidden-import app.ngrok_tunnel --hidden-import app.api.ngrok \
   --collect-data imageio_ffmpeg \
   --hidden-import app.setup_tools --hidden-import app.api.setup --hidden-import app.tvc_claude \
   --hidden-import app.tvc_fb --hidden-import app.tvc_ads \

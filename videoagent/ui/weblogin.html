@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VideoAgent — Đăng nhập</title>
+<style>
+  :root{--bg:#0b0f0c;--panel:#111612;--line:#232b24;--text:#e9efe6;--muted:#8d998c;--lime:#d4f06a;--red:#ff8d8d}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:radial-gradient(1200px 600px at 50% -10%,#1b2a14 0,var(--bg) 60%);color:var(--text);
+    font:14px/1.5 'Be Vietnam Pro','Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:16px}
+  form{width:100%;max-width:360px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 22px;
+    box-shadow:0 20px 60px #000a;display:flex;flex-direction:column;gap:14px}
+  .brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700}
+  .brand b{color:var(--lime)}
+  .brand svg{width:34px;height:34px}
+  p{color:var(--muted);font-size:13px}
+  label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:13px}
+  input{font:inherit;font-size:16px;color:var(--text);background:#0d120e;border:1px solid #2e382f;border-radius:10px;padding:11px 12px;outline:none}
+  input:focus{border-color:#7fd34e}
+  button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:11px;background:linear-gradient(90deg,#e8ff8a,#7fd34e);color:#18200b;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  .err{color:var(--red);font-size:13px;min-height:19px}
+</style>
+</head>
+<body>
+<form id="f" autocomplete="on">
+  <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e8ff8a"/><stop offset="1" stop-color="#7fd34e"/></linearGradient></defs>
+    <path d="M24 3 42 13.5v21L24 45 6 34.5v-21Z" fill="none" stroke="url(#lg)" stroke-width="3.2" stroke-linejoin="round"/><path d="M19 16.5v15l13-7.5Z" fill="url(#lg)"/></svg>
+    <span>Video<b>Agent</b></span></div>
+  <p>Giao diện web — đăng nhập bằng tài khoản Quản trị cấp cho bạn (app → 👥 Người dùng).</p>
+  <label>Tên đăng nhập<input type="text" id="user" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
+  <label>Mật khẩu<input type="password" id="pw" autocomplete="current-password" required></label>
+  <div class="err" id="err"></div>
+  <button type="submit" id="go">Đăng nhập</button>
+</form>
+<script>
+  document.getElementById('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = document.getElementById('go'), err = document.getElementById('err');
+    btn.disabled = true; err.textContent = '';
+    try {
+      const r = await fetch('/web/login', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-VA': '1', 'ngrok-skip-browser-warning': '1' }, body: JSON.stringify({ username: document.getElementById('user').value.trim().toLowerCase(), password: document.getElementById('pw').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) { location.replace('/'); return; }
+      err.textContent = j.error || 'Không đăng nhập được';
+    } catch { err.textContent = 'Không kết nối được máy chạy app'; }
+    btn.disabled = false;
+    document.getElementById('pw').select();
+  });
+</script>
+</body>
+</html>

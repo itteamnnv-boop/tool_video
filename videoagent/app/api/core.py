@@ -42,6 +42,30 @@ def _popup_rect(compact: bool = False) -> tuple[int, int, int, int]:
     return left + (sw - w) // 2, top + (sh - h) // 2, w, h
 
 
+# hộp chọn tệp (pick_files) — 🌐 Giao diện Web dùng cùng bảng này để giới hạn đuôi tệp được tải lên
+PICK_TYPES = {
+    "layout": ("Layout mẫu (*.png;*.jpg;*.jpeg;*.webp;*.html;*.htm)",),
+    # pywebview chỉ nhận mô tả gồm chữ/số/khoảng trắng (không có "/", "-"...)
+    "products": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
+    "image": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp)",),
+    "image_or_video": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
+    "video": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
+    "videos": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
+    "images_multi": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp)",),
+    "seedance_images": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.avif)",),
+    "media": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
+    "srt": ("Phụ đề SRT (*.srt)",),
+    "skill": ("Skill Claude (*.skill;*.zip)",),
+    "backup": ("Ban sao luu (*.zip)",),  # 💾 khôi phục Canvas / Workflow
+    "audio": ("Âm thanh (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac)",),
+    "audios": ("Âm thanh (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac)",),
+    "docs": ("Tài liệu (*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
+    "cast_refs": ("Ảnh và ghi chú (*.png;*.jpg;*.jpeg;*.webp;*.txt;*.md)",),
+    "assist": ("Ảnh video và tài liệu (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v;*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
+}
+PICK_MULTI = ("products", "images_multi", "seedance_images", "docs", "videos", "cast_refs", "assist", "audios")
+
+
 class CoreApi:
     def __init__(self) -> None:
         self._window = None
@@ -130,6 +154,92 @@ class CoreApi:
     def win_close(self) -> None:
         self._window.destroy()
 
+    # ------------------------------------------------------------------ ⟳ khởi động lại ứng dụng
+    def app_busy(self) -> dict:
+        """Việc đang chạy sẽ bị dừng nếu khởi động lại (tác vụ, Trợ lý TVC, Claude đang chờ duyệt qua MCP)."""
+        items = []
+        try:
+            prog = self.system_progress()
+            items += [f"{i.get('label')}: {i.get('title') or i.get('id')}" for i in prog.get("active") or []
+                      if i.get("status") == "running" and i.get("source") != "post"]
+            queued = sum(1 for i in prog.get("active") or [] if i.get("status") == "queued" and i.get("source") != "post")
+            if queued:
+                items.append(f"{queued} việc đang xếp hàng")
+        except Exception:  # noqa: BLE001 — chỉ để cảnh báo, không chặn khởi động lại
+            pass
+        for sp, agent in (getattr(self, "_tvc_agents", None) or {}).items():  # 👥 phiên TVC của mọi không gian
+            if getattr(agent, "_running", False):
+                items.append("Trợ lý TVC: Claude đang làm" + (f" ({sp})" if sp else ""))
+        mcps = getattr(self, "_mcp_server_obj", None)
+        if mcps is not None and mcps._pending:
+            items.append(f"Claude (MCP) đang chờ bạn duyệt {len(mcps._pending)} thao tác")
+        return {"ok": True, "items": items[:12], "count": len(items)}
+
+    def app_refresh(self) -> dict:
+        """⟳ Làm mới (không dừng việc đang chạy): đọc lại settings.json, nạp lại PATH (công cụ vừa cài), xoá bộ nhớ tạm
+        trạng thái CLI / Python, áp dụng lại cổng MCP nếu cấu hình đổi, kiểm tra lại công cụ. Giao diện tự tải lại sau đó."""
+        import os
+
+        from ..config import settings
+        from ..llm import cli_chat, cli_install
+
+        notes = []
+        changed = settings.reload()
+        if changed:
+            notes.append(f"cài đặt: {len(changed)} mục đổi")
+        # so với PATH của LẦN LÀM MỚI TRƯỚC (luồng kiểm tra công cụ chạy nền cũng nạp lại PATH → chụp ngay trước khi nạp
+        # có thể đã "lỡ" thư mục mới); lần đầu: PATH hiện tại
+        seen = getattr(self, "_path_seen", None)
+        if seen is None:
+            seen = set(p.lower() for p in os.environ.get("PATH", "").split(os.pathsep) if p)
+        cli_install.refresh_path()
+        now_path = [p for p in os.environ.get("PATH", "").split(os.pathsep) if p]
+        added = list(dict.fromkeys(p for p in now_path if p.lower() not in seen))  # PATH có thể lặp thư mục
+        self._path_seen = set(p.lower() for p in now_path)
+        if added:
+            notes.append(f"PATH: thêm {len(added)} thư mục")
+        with cli_chat._status_lock:
+            cli_chat._status_cache.clear()
+        cli_install._py_cache.clear()
+        mcps = getattr(self, "_mcp_server_obj", None)
+        if mcps is not None and {"mcp_server_on", "mcp_server_port"} & set(changed):
+            try:
+                if mcps.running():
+                    mcps.stop()
+                mcps.boot()
+                notes.append("cổng MCP: áp dụng cấu hình mới")
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"cổng MCP lỗi: {str(exc)[:120]}")
+        web = getattr(self, "_web_obj", None)
+        if web is not None and {"web_access_on", "web_access_port"} & set(changed):
+            try:
+                if web.running():
+                    web.stop()
+                web.boot()
+                notes.append("giao diện web: áp dụng cấu hình mới")
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"giao diện web lỗi: {str(exc)[:120]}")
+        try:
+            self.setup_check_bg()  # kiểm tra lại công cụ trong nền → số mục còn thiếu ở thanh bên
+        except Exception:  # noqa: BLE001
+            pass
+        return {"ok": True, "changed": changed[:50], "path_added": added[:20], "notes": notes}
+
+    def app_restart(self) -> dict:
+        """Mở bản mới (chờ bản này thoát) rồi đóng bản này như bấm ✕ — giao diện đã hỏi xác nhận."""
+        import logging
+        import threading
+
+        from ..restart import relaunch_command, spawn
+
+        try:
+            spawn(relaunch_command())
+        except OSError as exc:
+            return {"ok": False, "error": f"Không mở được bản mới: {exc}"}
+        logging.getLogger("app").info("Khởi động lại ứng dụng")
+        threading.Timer(0.4, self.win_close).start()  # trả lời giao diện trước rồi mới đóng cửa sổ
+        return {"ok": True}
+
     def win_toggle_maximize(self) -> dict:
         self._win_max = getattr(self, "_win_max", False)
         if self._win_max:
@@ -174,8 +284,17 @@ class CoreApi:
             w.move(int(x), int(y))
 
     def _emit(self, event: str, data) -> None:
-        if self._window is None:
-            return
+        from .. import users
+
+        sp = users.event_space()  # 👥 sự kiện thuộc không gian nào (None = hệ thống → mọi người)
+        web = getattr(self, "_web_obj", None)  # 🌐 trình duyệt đang mở Giao diện Web nhận cùng sự kiện
+        if web is not None:
+            try:
+                web.broadcast(event, data, sp)
+            except Exception:  # noqa: BLE001
+                log.debug("web broadcast %s thất bại", event, exc_info=True)
+        if self._window is None or (sp is not None and sp != users._host["view"]):
+            return  # cửa sổ app chỉ nhận sự kiện của không gian đang xem
         payload = json.dumps({"event": event, "data": data}, ensure_ascii=False)
         try:
             self._window.evaluate_js(f"window.__onBackend && window.__onBackend({payload})")
@@ -183,10 +302,22 @@ class CoreApi:
             log.debug("emit %s thất bại", event, exc_info=True)
 
     # ------------------------------------------------------------------ khởi tạo & cài đặt
+    @staticmethod
+    def _settings_for_space() -> dict:
+        """Cài đặt chung + form đang soạn của không gian đang dùng (tài khoản không thấy form của Máy chủ / người khác)."""
+        from .. import users
+
+        data = settings.all()
+        if users.space():
+            for k in users.PREF_KEYS:
+                data.pop(k, None)
+            data.update(users.prefs_get())
+        return data
+
     def bootstrap(self) -> dict:
         return {
             "version": __version__,
-            "settings": api_mode.settings_view(settings.all()),
+            "settings": api_mode.settings_view(self._settings_for_space()),
             "categories": registry.categories(),
             "template_count": len(registry.listed()),
             "video_engines": api_mode.engines(ENGINES),  # 🔑 chỉ dùng model trình duyệt → ẩn model API
@@ -236,6 +367,11 @@ class CoreApi:
         return _ok(lock=self._admin_lock().lock())
 
     def save_settings(self, values: dict) -> dict:
+        from .. import users
+
+        if users.space() and users.is_pref_save([values]):  # 👥 form đang soạn của tài khoản → lưu riêng không gian đó
+            users.prefs_set(values)
+            return {**settings.all(), **users.prefs_get()}
         lock = self._admin_lock()
         values = lock.guard(values)  # Cài đặt đang khoá → không đổi khoá API / license / menu
         lock.touch()
@@ -261,29 +397,17 @@ class CoreApi:
         return settings.all()
 
     def pick_files(self, kind: str) -> list:
-        """kind = 'layout' (1 ảnh hoặc HTML) | 'products' (nhiều ảnh)."""
-        file_types = {
-            "layout": ("Layout mẫu (*.png;*.jpg;*.jpeg;*.webp;*.html;*.htm)",),
-            # pywebview chỉ nhận mô tả gồm chữ/số/khoảng trắng (không có "/", "-"...)
-            "products": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
-            "image": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp)",),
-            "image_or_video": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
-            "video": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
-            "videos": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
-            "images_multi": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp)",),
-            "seedance_images": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.avif)",),
-            "media": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
-            "srt": ("Phụ đề SRT (*.srt)",),
-            "skill": ("Skill Claude (*.skill;*.zip)",),
-            "audio": ("Âm thanh (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac)",),
-            "docs": ("Tài liệu (*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
-            "cast_refs": ("Ảnh và ghi chú (*.png;*.jpg;*.jpeg;*.webp;*.txt;*.md)",),
-            "assist": ("Ảnh video và tài liệu (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v;*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
-        }.get(kind)
+        """kind = 'layout' (1 ảnh hoặc HTML) | 'products' (nhiều ảnh)… (🌐 Giao diện Web: tải tệp lên thay hộp chọn)."""
+        file_types = PICK_TYPES.get(kind)
         if file_types is None:
             return []
+        from .. import osutil
+
+        if osutil.in_web():  # 🌐 không mở hộp chọn tệp trên máy chủ: trình duyệt chọn + tải lên rồi gọi lại lệnh
+            files = osutil.picked_files(kind)
+            return files if kind in PICK_MULTI else files[:1]
         open_dialog = getattr(getattr(webview, "FileDialog", None), "OPEN", None) or webview.OPEN_DIALOG
-        result = self._window.create_file_dialog(open_dialog, allow_multiple=kind in ("products", "images_multi", "seedance_images", "docs", "videos", "cast_refs", "assist"), file_types=file_types)
+        result = self._window.create_file_dialog(open_dialog, allow_multiple=kind in PICK_MULTI, file_types=file_types)
         return list(result or [])
 
     def open_output_dir(self) -> dict:

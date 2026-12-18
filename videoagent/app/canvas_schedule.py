@@ -142,11 +142,15 @@ class CanvasScheduler:
         self._stop.set()
 
     def _loop(self) -> None:
+        from .users import all_spaces, as_space
+
         while not self._stop.is_set():
-            try:
-                self.tick()
-            except Exception:  # bộ hẹn giờ không được chết vì 1 Canvas lỗi
-                log.exception("Lỗi bộ hẹn giờ Canvas")
+            for sp in all_spaces():  # 👥 Canvas của Máy chủ + từng tài khoản (mỗi người 1 thư mục riêng)
+                try:
+                    with as_space(sp):
+                        self.tick()
+                except Exception:  # bộ hẹn giờ không được chết vì 1 Canvas lỗi
+                    log.exception("Lỗi bộ hẹn giờ Canvas")
             self._stop.wait(self.every)
 
     def _update(self, bid: str, **fields) -> None:

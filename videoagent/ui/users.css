@@ -1,0 +1,165 @@
+/* 👥 Người dùng (ui/users.js) */
+#usersBody{padding:18px 22px;overflow-y:auto;height:100%}
+.usr{display:flex;flex-direction:column;gap:14px}
+.usr-head{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.usr-head h2{font-size:20px;margin:0 0 4px}
+.usr-title{min-width:0;flex:1 1 420px}
+.usr-head p{max-width:900px;line-height:1.5;margin:0}
+.usr-ic{font-size:26px;line-height:1;margin-top:2px}
+.usr-sp{flex:1}
+.usr-link{background:none;border:0;padding:0 0 0 4px;color:var(--lime);cursor:pointer;font:inherit;white-space:nowrap}
+.usr-link:hover{text-decoration:underline}
+.usr-note{padding:10px 12px;border-radius:10px;background:#2a2412;border:1px solid #7a5a2a;color:#ffd59a}
+.usr-note a{color:var(--lime)}
+/* số liệu */
+.usr-stats{display:flex;gap:8px;flex-wrap:wrap}
+.usr-stat{display:flex;align-items:baseline;gap:6px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.usr-stat b{font-size:18px}
+.usr-stat b.on{color:var(--lime)}
+.usr-stat span{color:var(--muted);font-size:12.5px}
+/* giải thích vai trò (ẩn mặc định) */
+.usr-roles{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;padding:10px;border-radius:12px;border:1px dashed var(--line2)}
+.usr-roles[hidden]{display:none}
+.usr-role{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.usr-role small{color:var(--muted);line-height:1.4}
+.usr-roles-note{grid-column:1/-1}
+.usr-hint{padding:9px 12px;border-radius:10px;border:1px dashed var(--line2);color:var(--muted);font-size:12.5px}
+.usr-hint b{color:var(--text)}
+/* tìm / lọc */
+.usr-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.usr-tools .usr-search{width:280px;max-width:100%;padding:7px 11px;border-radius:9px}
+.usr-tools label{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.usr-tools select{width:auto;padding:6px 9px;border-radius:9px}
+/* danh sách */
+.usr-list{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.usr-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:11px 14px;border-bottom:1px solid var(--line)}
+.usr-row:last-of-type{border-bottom:0}
+.usr-row[hidden]{display:none}
+.usr-row:hover{background:#ffffff05}
+.usr-row.off{opacity:.55}
+.usr-av{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;background:var(--card2);border:1px solid var(--line2);color:var(--muted)}
+.usr-av.admin{color:var(--lime);border-color:#4f7a2a;background:#1d2a14}
+.usr-av.editor{color:var(--teal);border-color:#2a6a5a;background:#12261f}
+.usr-av.publisher{color:#ffd59a;border-color:#7a5a2a;background:#2a2412}
+.usr-main{min-width:0;display:flex;flex-direction:column;gap:4px}
+.usr-l1{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.usr-name{font-size:14px;white-space:nowrap}
+.usr-l1 .mono{font-size:11.5px}
+.usr-l1 .usr-tag{margin-top:0}
+.usr-l2{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);min-width:0;white-space:nowrap;overflow:hidden}
+.usr-l2>span:first-child{overflow:hidden;text-overflow:ellipsis}
+.usr-more-n{color:var(--text);font-weight:700}
+.usr-dot{opacity:.5}
+.usr-chip{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--card2);border:1px solid var(--line2);white-space:nowrap}
+.usr-meta{display:flex;gap:14px;font-size:12px;white-space:nowrap}
+.usr-meta .on{color:var(--lime)}
+.usr-act{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.usr-more{position:relative}
+.usr-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:20;min-width:190px;padding:5px;border-radius:10px;background:var(--panel);border:1px solid var(--line2);box-shadow:0 10px 30px #0008;display:flex;flex-direction:column}
+.usr-menu[hidden]{display:none}
+.usr-menu button{text-align:left;padding:7px 10px;border-radius:7px;background:none;border:0;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.usr-menu button:hover{background:var(--card2)}
+.usr-menu button.danger{color:#ffb3b3}
+@media (max-width:1100px){.usr-row{grid-template-columns:40px minmax(0,1fr) auto}.usr-meta{grid-column:2/-1;grid-row:2}}
+/* ngăn trượt bên phải: sửa / thêm người dùng, nhóm, đổi mật khẩu */
+.usr-drawer-bg{position:fixed;inset:0;background:#0008;z-index:70}
+.usr-drawer{position:fixed;top:0;right:0;bottom:0;width:min(720px,100vw);z-index:71;background:var(--panel);border-left:1px solid var(--line2);box-shadow:-12px 0 40px #0009;overflow-y:auto;animation:usrIn .18s ease-out}
+.usr-drawer .usr-form{border:0;border-radius:0;background:none;padding:20px 22px;min-height:100%}
+.usr-drawer .usr-form h3{font-size:17px}
+.usr-drawer .usr-form footer{position:sticky;bottom:0;margin:0 -22px -20px;padding:12px 22px;background:var(--panel);border-top:1px solid var(--line);margin-top:auto}
+@keyframes usrIn{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.usr-tag{display:inline-block;white-space:nowrap;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);margin-top:3px}
+.usr-tag.admin{color:var(--lime);border-color:#4f7a2a}
+.usr-tag.editor{color:var(--teal);border-color:#2a6a5a}
+.usr-tag.publisher{color:#ffd59a;border-color:#7a5a2a}
+.usr-tag.off{color:#ffb3b3;border-color:#7a2a2a;margin-left:6px}
+.usr-empty{padding:22px;border-radius:12px;border:1px dashed var(--line2);color:var(--muted);text-align:center}
+.usr-form{padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid #4f7a2a;display:flex;flex-direction:column;gap:12px}
+.usr-form h3{margin:0;font-size:15px}
+.usr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px}
+.usr-grid label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:12.5px}
+.usr-grid input,.usr-grid select{padding:7px 9px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-weight:400}
+.usr-grid small{font-weight:400}
+/* ô tick: không theo kiểu chung input{width:100%;padding} của app (giãn rộng, đẩy chữ xa / xuống dòng) */
+.usr-form input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;flex:none;accent-color:var(--lime);cursor:pointer}
+.usr-screens{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+/* bảng quyền theo màn × thao tác */
+.usr-mtools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.usr-mtools[hidden]{display:none}
+.usr-matrix{width:100%;border-collapse:collapse;font-size:12.5px}
+.usr-matrix th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap;cursor:help}
+.usr-matrix th:first-child,.usr-matrix td:first-child{text-align:left}
+.usr-matrix td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center}
+.usr-matrix tr:last-child td{border-bottom:0}
+.usr-matrix tbody tr:hover{background:#ffffff06}
+.usr-matrix tr.no td:first-child{color:var(--muted)}
+.usr-matrix td.na{color:#566257;font-weight:700}
+.usr-matrix input[type=checkbox]{margin:0 auto;display:block}
+.usr-screens.off .usr-matrix{opacity:.6}
+.usr-screens legend{padding:0 6px;font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:10px}
+.usr-screens[hidden]{display:none}
+.usr-screens.off .usr-chk{opacity:.55}
+.usr-screens small{grid-column:1/-1}
+.usr-inline{display:inline-flex;align-items:center;gap:6px;font-weight:400;color:var(--muted);cursor:pointer}
+.usr-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;cursor:pointer}
+.usr-chk:has(input:disabled){cursor:default}
+.usr-admin-note{padding:9px 12px;border-radius:10px;border:1px dashed #4f7a2a;color:var(--muted);font-size:12.5px}
+.usr-grid input:disabled{opacity:.5}
+/* 👥 nhóm */
+.usr-groups{display:flex;flex-direction:column;gap:8px}
+.usr-gh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.usr-gh h3{margin:0;font-size:15px}
+.usr-glist{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.usr-gcard{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);display:flex;flex-direction:column;gap:4px;cursor:pointer}
+.usr-gcard:hover{border-color:var(--line2)}
+.usr-gcard.on{border-color:#4f7a2a;box-shadow:0 0 0 1px #4f7a2a inset}
+.usr-gtop{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.usr-gtop .usr-tag{margin-top:0}
+.usr-gbot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.usr-gact{display:flex;gap:6px;justify-content:flex-end}
+.usr-empty.sm{padding:12px;text-align:left}
+.usr-ginfo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:9px 12px;border-radius:10px;background:var(--card2);border:1px solid var(--line2);font-size:12.5px}
+.usr-ginfo[hidden]{display:none}
+.usr-perm{display:flex;flex-direction:column;gap:12px}
+.usr-perm[hidden]{display:none}
+.usr-form footer{display:flex;gap:8px;justify-content:flex-end}
+
+/* ⏳ tiến trình + thư viện: người tạo / lọc "Của tôi" */
+.jb-owner{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.jb-owner.me{color:var(--lime);border-color:#4f7a2a}
+.own-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;border:1px solid var(--line2);color:var(--muted)}
+.own-filter{display:inline-flex;gap:2px;padding:2px;border-radius:9px;border:1px solid var(--line2)}
+.own-filter button{padding:3px 9px;border-radius:7px;font-size:12px;color:var(--muted)}
+.own-filter button.on{background:var(--card2);color:var(--text)}
+
+/* 🗂 không gian riêng */
+.space-sel{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin-right:8px}
+.space-sel select{padding:3px 6px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-size:12px;max-width:150px}
+.space-bar{flex:none;padding:5px 14px;background:#2a2412;border-bottom:1px solid #7a5a2a;color:#ffd59a;font-size:12.5px;text-align:center}
+.space-modal{position:fixed;inset:0;background:#000a;z-index:80;display:flex;align-items:center;justify-content:center;padding:16px}
+.space-box{width:min(420px,100%);padding:16px;border-radius:14px;background:var(--panel);border:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
+.space-box h3{margin:0;font-size:15px}
+.space-box select{padding:7px 9px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);color:var(--text)}
+.space-box footer{display:flex;gap:8px;justify-content:flex-end}
+.space-opt{display:flex;gap:8px;align-items:flex-start;cursor:pointer;line-height:1.4;text-align:left}
+.space-opt input{width:auto;flex:0 0 auto;margin:3px 0 0}
+.space-opt span{flex:1;min-width:0}
+.space-box p{margin:0}
+/* 📣 Fanpage được dùng (form) + Quản lý Fanpage (danh sách page → ai được dùng) */
+.usr-pages{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.usr-pages[hidden]{display:none}
+.usr-pages legend{padding:0 6px;font-weight:600;font-size:12.5px}
+.usr-pmode{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.usr-pmode [hidden]{display:none}
+.usr-plist{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:260px;overflow:auto}
+.usr-pitem{display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:400;min-width:0}
+.usr-pitem.off{opacity:.65}
+.usr-pitem span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.usr-pitem img,.usr-fprow img,.usr-pic{width:24px;height:24px;border-radius:50%;object-fit:cover;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.usr-fplist{display:flex;flex-direction:column;gap:6px}
+.usr-fprow{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.usr-fprow img,.usr-fprow .usr-pic{width:32px;height:32px}
+.usr-fpmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.usr-fpmain small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.usr-pmode .usr-inline{white-space:nowrap;width:auto;flex-direction:row}
+.usr-form .usr-pmode input[type=radio]{width:16px;height:16px;flex:none;margin:0}

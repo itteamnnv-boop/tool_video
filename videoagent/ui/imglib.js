@@ -12,7 +12,8 @@
 
   function filtered() {
     const k = fold(L.q.trim());
-    let sets = (state.images || []).filter(s => (!L.engine || s.engine === L.engine)
+    const own = window.OwnerUI;  // 👥 lọc "Của tôi" (users.js)
+    let sets = (state.images || []).filter(s => (!own || own.ok('imglib', s.owner)) && (!L.engine || s.engine === L.engine)
       && (!k || fold(`${s.title} ${s.prompt} ${s.engine_name || s.engine}`).includes(k)));
     if (L.sort === 'old') sets = sets.slice().reverse();
     return sets.flatMap(set => set.files.map((file, i) => ({ set, file, i })));
@@ -64,7 +65,7 @@
       <button class="il-tile ${from + j === L.sel ? 'active' : ''}" type="button" data-k="${from + j}" title="${esc(t.set.title)}">
         <img src="${esc(thumbUrl(t.file.url, 360))}" alt="" loading="lazy" decoding="async">
         ${t.set.files.length > 1 ? `<i class="img-count">${t.i + 1}/${t.set.files.length}</i>` : ''}
-        <span class="il-tile-meta">${esc(t.set.engine_name || t.set.engine)} · ${esc(t.set.aspect || '')}</span>
+        <span class="il-tile-meta">${esc(t.set.engine_name || t.set.engine)} · ${esc(t.set.aspect || '')}${window.OwnerUI && window.OwnerUI.multi(state.images) ? ` · 👤 ${esc(window.OwnerUI.name(t.set.owner))}` : ''}</span>
       </button>`).join(''));
     L.shown = to;
     if (to >= L.tiles.length && L.more) L.more.disconnect();
@@ -94,6 +95,7 @@
           <button class="btn ghost sm" type="button" data-il-act="copy">⧉ Sao chép prompt</button>
           <button class="btn ghost sm" type="button" data-il-act="reuse">↻ Tạo lại với prompt này</button>
           <button class="btn ghost sm" type="button" data-il-act="folder">📂 Mở thư mục</button>
+          ${window.SpaceUI && window.SpaceUI.can() ? '<button class="btn ghost sm" type="button" data-il-act="transfer">⇄ Chuyển cho…</button>' : ''}
           <button class="btn danger sm" type="button" data-il-act="delete">🗑 Xoá bộ ảnh</button>
         </div>
       </div>`;
@@ -126,6 +128,7 @@
       navigate('images');
       return toast('Đã điền prompt — chỉnh rồi bấm “Tạo ảnh”', 'ok');
     }
+    if (name === 'transfer') return window.SpaceUI.transfer('images', set.id, refreshImages);  // 🗂
     if (name === 'delete' && await deleteImageSet(set.id)) toast('Đã xoá bộ ảnh', 'ok');
   }
 

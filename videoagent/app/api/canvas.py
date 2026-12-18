@@ -50,6 +50,10 @@ class CanvasApi:
         return self._canvas_locked() or self._cv(key, fn, *args)
 
     def _canvas_locked(self) -> dict | None:
+        from .. import users
+
+        if users.current() is not None:  # 👥 tài khoản web: đã kiểm quyền “Tạo & sửa” của màn theo phân quyền
+            return None                  # → không hỏi mật khẩu quản trị của máy chủ
         lock = self._admin_lock()
         if lock.has_password() and not lock.unlocked():
             return {"ok": False, "locked": True, "error": "Quy trình Canvas đang khoá — nhập mật khẩu quản trị để chỉnh sửa"}
@@ -371,6 +375,11 @@ class CanvasApi:
             src = self._canvas.file_of(bid, nid)
         except (CanvasError, OSError) as exc:
             return _fail(exc)
+        from .. import osutil
+
+        if osutil.in_web():  # 🌐 trình duyệt tự tải tệp về máy người dùng (không mở hộp thoại Lưu trên máy chủ)
+            osutil.offer(src)
+            return _ok(path="", web=True)
         save_dialog = getattr(getattr(webview, "FileDialog", None), "SAVE", None) or webview.SAVE_DIALOG
         kind = "Video (*.mp4)" if src.suffix == ".mp4" else f"Ảnh (*{src.suffix})"
         result = self._window.create_file_dialog(save_dialog, save_filename=f"canvas-{nid}{src.suffix}",
@@ -382,6 +391,31 @@ class CanvasApi:
             dest = dest.with_suffix(src.suffix)
         shutil.copy2(src, dest)
         return _ok(path=str(dest))
+
+    # ---- 💾 sao lưu / khôi phục (gói .zip; khôi phục luôn tạo Canvas mới trong không gian đang dùng)
+    def canvas_backup(self, bid: str, results: bool = True) -> dict:
+        """Sao lưu 1 Canvas: results=False = chỉ cấu trúc + prompt + ảnh tải lên (tệp nhẹ)."""
+        from . import backup
+
+        kind = "fcanvas" if self._canvas.flow else "canvas"
+        try:
+            name = self._canvas.load(bid).get("name") or bid
+        except Exception as exc:  # noqa: BLE001 — CanvasError
+            return _fail(exc)
+        return backup.deliver(self, name, [(kind, bid)], bool(results))
+
+    def canvas_backup_all(self, results: bool = True) -> dict:
+        """Sao lưu tất cả Canvas + Grok Canvas + Workflow của tài khoản đang dùng vào 1 tệp."""
+        from .. import board_backup
+        from . import backup
+
+        return backup.deliver(self, "sao-luu-tat-ca", board_backup.all_entries(backup.canvases(self)), bool(results))
+
+    def canvas_restore(self) -> dict:
+        """⬆ Khôi phục từ tệp .zip đã sao lưu (= thêm quy trình → cần mở khoá như mọi thao tác sửa)."""
+        from . import backup
+
+        return self._canvas_locked() or backup.restore(self)
 
     def canvas_open_folder(self, bid: str) -> dict:
         return self._cv("opened", lambda: open_path(self._canvas.dir(bid)) or True)

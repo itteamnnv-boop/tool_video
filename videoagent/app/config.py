@@ -30,6 +30,11 @@ DEFAULTS = {
     # 🎬 Trợ lý TVC: Claude Code chạy skill tvc-livestream-capcut — thư mục làm việc ("" = D:/CapCut), model Claude ("" = mặc
     # định của Claude Code)
     "tvc_root": "", "tvc_claude_model": "", "tvc_rubric": "",
+    # 🔌 VideoAgent MCP: cổng cho Claude Code điều khiển app (127.0.0.1, có mã bí mật) — mặc định tắt
+    "mcp_server_on": False, "mcp_server_port": 47863, "mcp_server_groups": ["read", "draft", "spend", "publish"],
+    "ngrok_on": False, "ngrok_domain": "", "ngrok_auto": False,  # 🌍 ngrok (mặc định tắt)
+    "update_repo": "", "update_auto_check": True,  # ⬆ cập nhật trong app ("" = repo mặc định trong app/updater.py)
+    "web_access_on": False, "web_access_port": 47870,  # 🌐 Giao diện Web (app/web_access.py) — mặc định tắt
     # 🔒 màn bị khoá bằng mật khẩu quản trị (Cài đặt → Bảo mật → Khoá màn hình) — mã màn (data-view) ở thanh bên
     "locked_screens": [],
     "fcanvas_profile_text": "", "fcanvas_profile_image": "", "fcanvas_profile_video": "", "fcanvas_profile_assist": "",
@@ -55,6 +60,9 @@ DEFAULTS = {
     "fps": 30,
     "max_parallel_video": 2,  # số video tạo song song tối đa
     "max_parallel_image": 2,  # số tác vụ tạo ảnh song song tối đa
+    "max_parallel_studio": 2,  # số dự án Studio chạy song song
+    "max_parallel_workflow": 1,  # số lượt Workflow chạy song song
+    "max_parallel_campaign": 2,  # số chiến dịch chạy song song
     "music_dir": "",
     "bgm_volume": 0.12,
     "cleanup_temp": True,
@@ -99,6 +107,26 @@ class Settings:
         for key in [k for k in self._data if k.endswith("_api_key")]:  # khoá lưu từ trước dính khoảng trắng / chữ thừa
             self._data[key] = clean_api_key(self._data[key])
 
+    def reload(self) -> list[str]:
+        """⟳ Làm mới: đọc lại settings.json (file bị sửa từ ngoài / chép từ máy khác) → TÊN các khoá đã đổi
+        (không trả giá trị — tránh lộ khoá API). File hỏng → giữ nguyên cài đặt đang dùng."""
+        if not SETTINGS_FILE.exists():
+            return []
+        try:
+            disk = json.loads(SETTINGS_FILE.read_text("utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if not isinstance(disk, dict):
+            return []
+        with self._lock:
+            new = dict(DEFAULTS)
+            new.update(disk)
+            for key in [k for k in new if k.endswith("_api_key")]:
+                new[key] = clean_api_key(new[key])
+            changed = sorted(k for k in set(new) | set(self._data) if new.get(k) != self._data.get(k))
+            self._data = new
+        return changed
+
     def _api_off(self) -> bool:
         return not self._data.get("use_api_models", False)
 
@@ -129,7 +157,10 @@ class Settings:
 
     @property
     def output_dir(self) -> Path:
-        path = Path(self.get("output_dir")).expanduser()
+        """Thư mục lưu video của KHÔNG GIAN đang dùng: Máy chủ = thư mục đã chọn; tài khoản web = <thư mục>/_users/<tên>."""
+        from .users import scoped
+
+        path = scoped(Path(self.get("output_dir")).expanduser())
         path.mkdir(parents=True, exist_ok=True)
         return path
 

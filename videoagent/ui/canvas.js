@@ -70,6 +70,8 @@ function createCanvasPage(CFG) {
         <div class="row">${FLOWSCREEN ? '<button class="btn ghost" data-tpl-lib="" title="Mẫu video: phong cách + Master Prompt + khung cảnh — khối Video chỉ cần vật liệu + lời thoại">🎞 Mẫu video</button>' : ''}${FLOWSCREEN ? '<button class="btn ghost" data-cv="models" title="Model định sẵn của màn này: viết / xử lý, tạo ảnh, tạo video, trợ lý điều phối + profile trình duyệt">⚙ Model</button>' : ''}
           <button class="btn ghost" data-cv="tasks" title="Quản lý tác vụ: 1 flow chạy nhiều tác vụ (đầu vào riêng, hàng đợi)">📋 Tác vụ</button>
           <button class="btn ghost" data-cv="import" title="Chuyển 1 Workflow đã lưu hoặc quy trình mẫu thành Canvas">⇩ Từ Workflow / mẫu</button>
+          <button class="btn ghost" data-cv="backup-all" title="Sao lưu TẤT CẢ Canvas, Grok Canvas và Workflow của tài khoản này vào 1 tệp .zip">⬇ Sao lưu tất cả</button>
+          <button class="btn ghost" data-cv="restore" title="Khôi phục từ tệp .zip đã sao lưu — luôn tạo bản mới, không ghi đè">⬆ Khôi phục</button>
           <button class="btn primary" data-cv="new">＋ Tạo Canvas</button></div></div>
       <div class="cv-stats">${stat('Tổng canvas', bs.length, true)}${stat('Đang chạy', bs.filter(b => b.running).length)}
         ${stat('Chạy hôm nay', bs.reduce((a, b) => a + (b.runs_today || 0), 0))}
@@ -88,6 +90,14 @@ function createCanvasPage(CFG) {
     root.querySelector('[data-cv="new"]').onclick = createBoard;
     root.querySelector('[data-cv="import"]').onclick = importDialog;
     root.querySelector('[data-cv="tasks"]').onclick = () => tasksView('');
+    root.querySelector('[data-cv="backup-all"]').onclick = async () => {
+      const full = await window.BackupUI.ask('Sao lưu tất cả Canvas, Grok Canvas, Workflow');
+      if (full !== null) await window.BackupUI.run(call('canvas_backup_all', full));
+    };
+    root.querySelector('[data-cv="restore"]').onclick = async () => {
+      if (!(await window.requireAdmin('khôi phục quy trình Canvas'))) return;
+      if (window.BackupUI.restored(await call('canvas_restore'))) listBoards();
+    };
     root.querySelectorAll('[data-l]').forEach(el => {
       el.oninput = () => { L[el.dataset.l] = el.value; drawCards(); };
     });
@@ -124,6 +134,8 @@ function createCanvasPage(CFG) {
         <button class="btn ghost sm" data-act-b="task" type="button" title="＋ Tạo tác vụ: chạy flow này với đầu vào riêng (nhiều tác vụ cùng lúc / hàng đợi)">＋📋</button>
         <button class="btn ghost sm ${b.schedule && b.schedule.on ? 'on' : ''}" data-act-b="sched" type="button" title="Lập lịch chạy tự động">⏰</button>
         <button class="btn ghost sm" data-act-b="dup" type="button" title="Nhân bản Canvas">⧉</button>
+        <button class="btn ghost sm" data-act-b="backup" type="button" title="Sao lưu Canvas này ra tệp .zip">⬇</button>
+        ${window.SpaceUI && window.SpaceUI.can() ? '<button class="btn ghost sm" data-act-b="give" type="button" title="Chép / chuyển cho tài khoản khác">👥</button>' : ''}
         <button class="btn ghost sm" data-act-b="del" type="button" title="Xoá Canvas">🗑</button></div></div>`;
   }
 
@@ -158,6 +170,12 @@ function createCanvasPage(CFG) {
       if (await call('canvas_duplicate_board', bid)) { toast('Đã nhân bản Canvas', 'ok'); listBoards(); }
       return;
     }
+    if (what === 'backup') {
+      const full = await window.BackupUI.ask(`Sao lưu “${b ? b.name : bid}”`);
+      if (full !== null) await window.BackupUI.run(call('canvas_backup', bid, full));
+      return;
+    }
+    if (what === 'give') return window.SpaceUI.transfer(FLOWSCREEN ? 'fcanvas' : 'canvas', bid, () => listBoards());
     if (what === 'del') {
       if (!(await window.requireAdmin('xoá quy trình Canvas'))) return;
       if (!confirm(`Xoá Canvas “${b ? b.name : bid}” và mọi ảnh / video trong đó?`)) return;
@@ -3204,7 +3222,15 @@ function createCanvasPage(CFG) {
     if (!picked.length) { cb.checked = true; toast('Giữ ít nhất 1 ô để hỏi — hoặc tắt “❓ Hỏi khi chạy”', 'warn'); return; }
     const list = picked.length === boxes.length ? [] : picked;
     const res = await call('canvas_update_nodes', C.board.id, [{ id: n.id, ask_fields: list }]);
-    if (!res) return;
+    const err = box.querySelector('[data-askf-err]');
+    if (!res || !res.board) {  // lưu không được (khoá / quyền / mất bảng) → trả ô về như cũ, báo ngay trong khối
+      if (cb.isConnected) cb.checked = !cb.checked;
+      const msg = 'Chưa lưu được lựa chọn ô hỏi — xem thông báo lỗi rồi thử lại';
+      if (err) err.textContent = msg;
+      else box.querySelector('.cv-ask-fields-list')?.insertAdjacentHTML('afterend', `<small class="warn-text" data-askf-err>${esc(msg)}</small>`);
+      return;
+    }
+    if (err) err.remove();
     C.board = res.board;
     const sum = box.querySelector('summary b');
     if (sum) sum.textContent = list.length ? `${list.length}/${boxes.length}` : 'tất cả';

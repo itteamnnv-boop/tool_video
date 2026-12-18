@@ -12,9 +12,10 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from ..paths import ASSETS_DIR, DATA_DIR
+from ..users import ScopedPath
 from ..util import slugify, unique_dir
 
-LIB = DATA_DIR / "campaign"
+LIB = ScopedPath(DATA_DIR / "campaign")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 # nguồn system prompt gốc (.claude/agents/*.md): thư mục dự án marketing trên máy dev; bản cài (máy khác) dùng bản chép
 # đóng gói kèm ở assets/campaign_agents
 _DEV_AGENTS = Path(r"D:\00_DuAnTest\maketing\.claude")

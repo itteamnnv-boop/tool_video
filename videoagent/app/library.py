@@ -28,6 +28,10 @@ def load_job(root: Path, job_id: str) -> tuple[Path, dict]:
 
 
 def save_job(job_dir: Path, job: dict) -> None:
+    if "owner" not in job:  # 👥 người tạo (luồng tác vụ của người dùng web) — lọc "Của tôi" ở Thư viện video
+        from .users import owner_name
+
+        job["owner"] = owner_name()
     write_json(job_dir / JOB_FILE, job)
 
 
@@ -48,7 +52,7 @@ def summary(job_dir: Path, job: dict) -> dict:
         "duration": round(float(job.get("duration") or 0), 3), "scene_count": len(scenes),
         "template_id": job.get("template_id", ""), "template_name": job.get("template_name", ""),
         "voice": job.get("voice", ""), "subtitles": bool(job.get("subtitles")), "bgm": bool(job.get("bgm")),
-        "created_at": job.get("created_at", ""), "has_final": final.exists(),
+        "created_at": job.get("created_at", ""), "has_final": final.exists(), "owner": job.get("owner", ""),
         "final_url": _media_url(job_id, "final.mp4", final),
         "thumb_url": _media_url(job_id, thumb_rel, job_dir / thumb_rel) if thumb_rel else "",
     }

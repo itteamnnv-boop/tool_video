@@ -234,13 +234,40 @@ def chk_skill(name: str):
 
 
 def _remotion_dir(ctx) -> Path:
-    return Path(ctx["tvc_root"]) / "_remotion" / "live-overlay"
+    return remotion_dir(ctx["tvc_root"])
+
+
+def remotion_dir(tvc_root) -> Path:
+    """Dự án Remotion dùng chung của skill TVC (Trợ lý TVC truyền cho skill qua REMOTION_OVERLAY_DIR)."""
+    return Path(str(tvc_root or "D:/CapCut")).expanduser() / "_remotion" / "live-overlay"
+
+
+def _remotion_template() -> Path | None:
+    """Template dự án Remotion có sẵn trong skill TVC (bản đã cài ~/.claude/skills, rồi bản trong gói cài)."""
+    for name in ("tvc-livestream-capcut", "tvc-livestream-capcut-muse"):
+        for base in (Path.home() / ".claude" / "skills" / name, bundled_skill(name)):
+            tpl = base / "assets" / "remotion-live-overlay" if base else None
+            if tpl and (tpl / "package.json").is_file():
+                return tpl
+    return None
+
+
+def _remotion_cmds(ctx, _action) -> list:
+    """Chưa có dự án → tạo từ template trong skill (không cần chép từ máy cũ), rồi npm install."""
+    d = _remotion_dir(ctx)
+    if not (d / "package.json").is_file():
+        tpl = _remotion_template()
+        if tpl is None:
+            raise SetupError("Không thấy template Remotion trong skill TVC — cài skill tvc-livestream-capcut trước")
+        d.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(tpl, d, dirs_exist_ok=True)
+    return [["npm", "install", "--no-audit", "--no-fund", {"cwd": str(d)}]]
 
 
 def chk_remotion(ctx) -> dict:
     d = _remotion_dir(ctx)
     if not (d / "package.json").is_file():
-        return _res("missing", path=str(d), detail="Chưa có thư mục dự án Remotion — chép từ máy cũ (<gốc TVC>\\_remotion)")
+        return _res("missing", path=str(d), detail="Chưa có dự án Remotion — bấm Cài (tạo từ template trong skill TVC + npm install)")
     if not (d / "node_modules").is_dir():
         return _res("missing", path=str(d), detail="Chưa cài thư viện npm của Remotion — bấm Cài")
     return _res("ok", path=str(d))
@@ -270,6 +297,16 @@ def chk_whisper(_ctx) -> dict:
         "missing", detail="Skill video mẫu chép lời bằng model medium (~1,5 GB, tải 1 lần)")
 
 
+def chk_ngrok(_ctx) -> dict:
+    from .ngrok_tunnel import find_binary
+
+    exe = find_binary()
+    if not exe:
+        return _res("missing", detail="Chỉ cần khi mở Giao diện Web ra Internet (Kết nối MCP → Truy cập từ Internet)")
+    rc, out = _run([exe, "version"])
+    return _res("ok", _ver(out), exe)
+
+
 def chk_zalo(_ctx) -> dict:
     pkg = DATA_DIR / "tools" / "zalo" / "node_modules" / "zca-js" / "package.json"
     if not pkg.is_file():
@@ -278,6 +315,17 @@ def chk_zalo(_ctx) -> dict:
         return _res("ok", json.loads(pkg.read_text("utf-8")).get("version", ""))
     except (OSError, ValueError):
         return _res("ok")
+
+
+def _zalo_cmds(_ctx, _action) -> list:
+    """zca-js cài ngay tại màn này — cùng chỗ / phiên bản mà Cài đặt → Zalo dùng (DATA_DIR/tools/zalo)."""
+    from .zalo_listener import TOOLS_DIR as ZALO_TOOLS, ZCA_VERSION
+
+    ZALO_TOOLS.mkdir(parents=True, exist_ok=True)
+    pkg = ZALO_TOOLS / "package.json"
+    if not pkg.is_file():
+        pkg.write_text(json.dumps({"name": "videoagent-zalo", "private": True, "type": "module"}), "utf-8")
+    return [["npm", "install", f"zca-js@{ZCA_VERSION}", "--no-fund", "--no-audit", {"cwd": str(ZALO_TOOLS)}]]
 
 
 def chk_facebook(ctx) -> dict:
@@ -333,7 +381,7 @@ TOOLS = [
        "check": chk_skill(n), "skill": n} for n in SKILLS],
     {"key": "remotion", "group": "tvc", "name": "Remotion live-overlay (thư viện npm)", "used": ["Khung live (skill TVC)"],
      "need": True, "check": chk_remotion, "needs": "node",
-     "cmds": lambda c, a: [["npm", "install", "--no-audit", "--no-fund", {"cwd": str(_remotion_dir(c))}]]},
+     "cmds": _remotion_cmds},
     {"key": "capcut", "group": "tvc", "name": "CapCut", "used": ["Mở draft"], "need": True, "check": chk_capcut,
      "url": "https://www.capcut.com/download"},
     {"key": "claude_ext", "group": "tvc", "name": "Extension Claude in Chrome", "used": ["Clip Grok (skill TVC)"],
@@ -345,12 +393,14 @@ TOOLS = [
      "cmds": lambda c, a: [[*_py(), "-c", "from faster_whisper import WhisperModel; "
                                          "WhisperModel('medium', device='cpu', compute_type='int8'); print('OK')"]]},
     {"key": "zalo", "group": "extra", "name": "zca-js (nghe nhóm Zalo)", "used": ["Yêu cầu quảng cáo từ Zalo"], "need": False,
-     "check": chk_zalo, "open": "zalo"},
+     "check": chk_zalo, "open": "zalo", "needs": "node", "cmds": _zalo_cmds},
+    {"key": "ngrok", "group": "extra", "name": "ngrok (truy cập từ Internet)", "used": ["Giao diện Web qua Internet"],
+     "need": False, "check": chk_ngrok, "cmds": lambda c, a: [_winget("Ngrok.Ngrok")], "url": "https://ngrok.com/download"},
 ]
 BY_KEY = {t["key"]: t for t in TOOLS}
 TVC_NEEDS = {"chrome", "node", "python", "pip", "ffmpeg", "claude", "codex", "capcut_cli", "skill:tvc-livestream-capcut",
              "remotion", "capcut", "claude_ext"}
-NO_UPDATE = {"webview2", "remotion", "whisper"}
+NO_UPDATE = {"webview2", "remotion", "whisper", "zalo"}  # zalo: khoá phiên bản zca-js
 
 
 def _installable(t: dict) -> bool:
@@ -632,7 +682,9 @@ class SetupTools:
 
 # ---------------------------------------------------------------------- tự kiểm bản build (build.ps1: VideoAgent.exe --selfcheck)
 SELFCHECK_MODULES = ("webview", "playwright", "edge_tts", "google.genai", "anthropic", "jinja2", "imageio_ffmpeg", "requests",
-                     "PIL", "markdown", "yt_dlp", "curl_cffi", "claude_agent_sdk", "app.api", "app.server", "app.setup_tools")
+                     "PIL", "markdown", "yt_dlp", "curl_cffi", "claude_agent_sdk", "mcp.server.mcpserver", "uvicorn",
+                     "segno", "app.api", "app.server", "app.setup_tools", "app.mcp_server", "app.web_access", "app.web_files", "app.board_backup", "app.api.backup", "app.users", "app.spaces", "app.updater", "app.ngrok_tunnel",
+                     "cryptography.hazmat.primitives.asymmetric.ed25519")
 
 
 def selfcheck(out_file: str = "") -> int:

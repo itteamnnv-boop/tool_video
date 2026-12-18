@@ -21,11 +21,12 @@ from pathlib import Path
 from .llm.base import extract_json
 from .llm.image_engines import ENGINES as IMAGE_ENGINES
 from .paths import DATA_DIR
+from .users import ScopedPath
 from .pipeline import Cancelled
 from .pipeline.tasks import TaskPool
 from .util import slugify
 
-CAST_DIR = DATA_DIR / "cast"
+CAST_DIR = ScopedPath(DATA_DIR / "cast")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 KINDS = {"character": "characters", "layout": "layouts", "combo": "combos"}
 NEW_NAMES = {"character": "Nhân vật mới", "layout": "Layout mới", "combo": "Kết hợp mới"}
 MAX_COMBO_CHARS = 3

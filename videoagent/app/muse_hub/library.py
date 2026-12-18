@@ -47,8 +47,8 @@ class LibraryMixin:
 
     def library(self, project: str = "") -> list:
         out = []
-        groups = {g["id"]: g for g in self.groups}
-        for t in self.tasks:
+        groups = {g["id"]: g for g in self._mine(self.groups)}
+        for t in self._mine(self.tasks):  # 👥 chỉ của không gian đang dùng
             if t["status"] != "succeeded" or (project and t.get("project") != project):
                 continue
             label = self._label(t, groups)
@@ -76,7 +76,7 @@ class LibraryMixin:
         """Video để chọn ở tab Hậu kỳ, NHÓM THEO KỊCH BẢN (cảnh xếp đúng thứ tự Cảnh 1, 2, 3…) + bản đã ghép của kịch
         bản; video không thuộc kịch bản nào → "others". project rỗng = mọi dự án."""
         by_task = {t["id"]: t for t in self.tasks}
-        groups = {g["id"]: g for g in self.groups if not project or (g.get("project") or "default") == project}
+        groups = {g["id"]: g for g in self._mine(self.groups) if not project or (g.get("project") or "default") == project}
         scenes_of: dict[str, list] = {}
         others = []
         for f in self.library(project):

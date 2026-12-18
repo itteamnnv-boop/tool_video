@@ -15,8 +15,9 @@ from .facebook import FacebookError
 from .facebook_ads import OBJECTIVES
 from .llm.base import extract_json
 from .paths import DATA_DIR
+from .users import ScopedPath
 
-STORE = DATA_DIR / "ad_assistant"
+STORE = ScopedPath(DATA_DIR / "ad_assistant")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 MAX_CHAT = 60
 STATUSES = {"draft": "Nháp", "pending": "Chờ duyệt", "paused": "Đã tạo — tạm dừng", "scheduled": "Đã lên lịch",
             "running": "Đang chạy", "error": "Lỗi"}

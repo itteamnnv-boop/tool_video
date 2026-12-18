@@ -22,10 +22,11 @@ from datetime import datetime
 from pathlib import Path
 
 from .paths import DATA_DIR
+from .users import ScopedPath, owner_name  # 👥 người tạo bài, không gian riêng
 
-POSTS_DIR = DATA_DIR / "posts"
-POSTS_FILE = POSTS_DIR / "posts.json"
-MEDIA_DIR = POSTS_DIR / "media"
+POSTS_DIR = ScopedPath(DATA_DIR / "posts")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
+POSTS_FILE = ScopedPath(DATA_DIR / "posts", "posts.json")
+MEDIA_DIR = ScopedPath(DATA_DIR / "posts", "media")
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEO_EXT = {".mp4", ".mov", ".webm", ".m4v"}
 POST_TYPES = {  # cùng danh sách với block Đăng bài Facebook (workflow)
@@ -167,7 +168,7 @@ class PostStore:
             post = next((p for p in posts if p["id"] == pid), None) if pid else None
             if post is None:
                 pid = f"p{datetime.now():%Y%m%d%H%M%S}{uuid.uuid4().hex[:4]}"
-                post = {"id": pid, "created_at": now(), "source": "manual", "source_name": "", "status": "draft",
+                post = {"id": pid, "owner": owner_name(), "created_at": now(), "source": "manual", "source_name": "", "status": "draft",
                         "publishes": []}
                 posts.append(post)
             post.update(title=title or caption[:60] or link[:60] or "Bài đăng", caption=caption, kind=kind, link=link,
@@ -194,7 +195,7 @@ class PostStore:
                 names = self._copy_media(pid, [f for f in files if Path(str(f)).is_file()])
             except PostError:
                 names = []
-            post = {"id": pid, "created_at": now(), "updated_at": now(),
+            post = {"id": pid, "owner": owner_name(), "created_at": now(), "updated_at": now(),
                     "source": source if source in SOURCES else "manual", "source_name": source_name[:120],
                     "title": (caption or source_name or "Bài đăng")[:60], "caption": caption or "", "kind": kind,
                     "link": link or "", "files": names, "publishes": [entry],
@@ -379,7 +380,7 @@ class PostStore:
             keep = kind not in ("text", "link")
             names = self._copy_media(pid, [f for f in files if Path(str(f)).is_file()]) if keep else []
             posts = self._load()
-            posts.append({"id": pid, "created_at": now(), "updated_at": now(),
+            posts.append({"id": pid, "owner": owner_name(), "created_at": now(), "updated_at": now(),
                           "source": source if source in SOURCES else "manual", "source_name": source_name[:120],
                           "title": (caption or source_name or "Bài đăng")[:60], "caption": caption or "", "kind": kind,
                           "link": link or "", "files": names, "publishes": [], "status": "draft"})
@@ -397,7 +398,7 @@ class PostStore:
         with self._lock:
             keep = kind not in ("text", "link")
             names = self._copy_media(pid, [f for f in files if Path(str(f)).is_file()]) if keep else []
-            post = {"id": pid, "created_at": now(), "updated_at": now(),
+            post = {"id": pid, "owner": owner_name(), "created_at": now(), "updated_at": now(),
                     "source": source if source in SOURCES else "manual", "source_name": source_name[:120],
                     "title": (caption or link or source_name or "Bài đăng")[:60], "caption": caption or "", "kind": kind,
                     "link": link or "", "files": names, "publishes": [], "status": "pending",
@@ -485,10 +486,14 @@ class PostScheduler:
     def _loop(self) -> None:
         import logging
 
+        from .users import all_spaces, as_space
+
         while not self._stop.is_set():
-            try:
-                if self.store.run_due() and self.on_change:
-                    self.on_change()
-            except Exception:  # bộ hẹn giờ không được chết vì 1 bài lỗi
-                logging.getLogger(__name__).exception("Lỗi bộ hẹn giờ đăng bài")
+            for sp in all_spaces():  # 👥 bài lên lịch của Máy chủ + từng tài khoản (mỗi người 1 kho bài riêng)
+                try:
+                    with as_space(sp):
+                        if self.store.run_due() and self.on_change:
+                            self.on_change()
+                except Exception:  # bộ hẹn giờ không được chết vì 1 bài lỗi
+                    logging.getLogger(__name__).exception("Lỗi bộ hẹn giờ đăng bài")
             self._stop.wait(self.every)

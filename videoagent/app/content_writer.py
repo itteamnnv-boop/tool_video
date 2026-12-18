@@ -14,9 +14,10 @@ from datetime import datetime
 
 from .browser_profiles import task_context
 from .paths import DATA_DIR
+from .users import ScopedPath
 from .util import read_json, write_json
 
-HISTORY_FILE = DATA_DIR / "content" / "history.json"
+HISTORY_FILE = ScopedPath(DATA_DIR / "content", "history.json")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 HISTORY_MAX = 500
 MAX_VARIANTS = 3
 DEFAULT_TEMPLATE = """🌱 Bà con nào cây chậm đọt, rễ yếu, cây bị suy

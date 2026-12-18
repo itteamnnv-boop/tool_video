@@ -49,6 +49,37 @@ class FacebookApi:
             log.exception("Không lưu được bài vào Quản lý bài đăng")
         return _ok(post=res)
 
+    # ------------------------------------------------------------------ 📣 Facebook của tôi (người dùng web tự kết nối)
+    def _fbme(self, fn=None, *args) -> dict:
+        """Chỉ cho tài khoản web đang đăng nhập; page tự kết nối → tự cấp cho chính người đó. Không bao giờ trả token."""
+        from .. import users
+        from ..facebook import FacebookError
+
+        u = users.current()
+        if u is None:
+            return _fail("Cửa sổ app trên máy chủ: kết nối Facebook ở Cài đặt → Facebook · Meta")
+        name = u["username"]
+        if fn is not None:
+            try:
+                ids = fn(name, *args)
+            except FacebookError as exc:
+                return _fail(exc)
+            users.store().set_fb_pages(name, ids)
+            self._emit("users_changed", {})
+        return _ok(me=self._facebook.member_state(name))
+
+    def fbme_state(self) -> dict:
+        return self._fbme()
+
+    def fbme_connect(self, token: str) -> dict:
+        return self._fbme(self._facebook.member_connect, str(token or ""))
+
+    def fbme_reload(self) -> dict:
+        return self._fbme(self._facebook.member_reload)
+
+    def fbme_logout(self) -> dict:
+        return self._fbme(self._facebook.member_logout)
+
     # ------------------------------------------------------------------ quản lý bài đăng (lưu + đăng lại)
     def _post_call(self, key: str, fn, *args) -> dict:
         from ..facebook import FacebookError

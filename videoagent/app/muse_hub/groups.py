@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 
 from . import common as _c
+from ..users import owner_name  # 👥 người tạo
 from .common import HubError, MAX_IMAGES, RATIOS, TERMINAL, _uid, asset_url, compose_images, now_ms, safe_name
 
 
@@ -61,7 +62,7 @@ class GroupsMixin:
         created = []
 
         def new_task(group, **kw):
-            t = {"id": _uid("tk"), "project": project, "kind": "video", "prompt": "", "ratio": ratio, "images": [],
+            t = {"id": _uid("tk"), "owner": owner_name(), "project": project, "kind": "video", "prompt": "", "ratio": ratio, "images": [],
                  "notes": [], "status": "queued", "account": "", "attempts": 0, "created_at": now_ms() + len(created),
                  "started_at": 0, "finished_at": 0, "files": [], "error": "", "log": [], "group": group["id"]}
             t.update(kw)
@@ -76,7 +77,7 @@ class GroupsMixin:
 
         def new_group(**kw):
             numbering["no"] += 1
-            g = {"id": _uid("g"), "project": project, "mode": mode, "ratio": ratio, "status": "running",
+            g = {"id": _uid("g"), "owner": owner_name(), "project": project, "mode": mode, "ratio": ratio, "status": "running",
                  "created_at": now_ms(), "outputs": [], "bgm": bool(form.get("bgm")), "versions": versions,
                  "batch": numbering["batch"], "no": numbering["no"]}
             g.update(kw)

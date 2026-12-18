@@ -476,7 +476,7 @@ select option{background:#1c231d}
 .modal-foot{display:flex;justify-content:flex-end;padding-top:6px}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:60;max-width:70vw;padding:10px 14px;border-radius:10px;background:#1d261e;border:1px solid #3c4a33;box-shadow:0 10px 30px #0009;font-weight:600}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:8000;max-width:70vw;padding:10px 14px;border-radius:10px;background:#1d261e;border:1px solid #3c4a33;box-shadow:0 10px 30px #0009;font-weight:600}
 .toast.ok{border-color:#4f7a2a;color:var(--lime)}
 .toast.warn{border-color:#7a5a2a;color:#ffd59a}
 .toast.error{border-color:#7a2a2a;color:#ffb3b3}
@@ -751,3 +751,15 @@ select option{background:#1c231d}
 .set-cli-paste textarea{flex:1;min-width:0;font-family:ui-monospace,Consolas,monospace;font-size:11px}
 .set-cli-job{border:1px solid var(--line2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .set-cli-job pre{max-height:180px;overflow:auto;margin:0;font-size:11px;white-space:pre-wrap;background:var(--card2,#111);padding:6px;border-radius:6px}
+
+/* ⟳ Làm mới + ▾ menu khởi động lại hẳn */
+.topnav .top-caret{padding:0 2px;min-width:0;margin-left:-4px}
+.topnav .top-caret .sb-ic svg{width:14px;height:14px}
+#refreshBtn.spinning .sb-ic svg{animation:vaSpin .8s linear infinite}
+@keyframes vaSpin{to{transform:rotate(360deg)}}
+.va-popmenu{position:fixed;z-index:9600;min-width:280px;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:12px;
+  background:var(--panel);border:1px solid var(--line2);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.va-popmenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:8px 10px;border:0;border-radius:8px;
+  background:transparent;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.va-popmenu button:hover{background:var(--card2)}
+.va-popmenu small{font-size:11px;color:var(--muted)}

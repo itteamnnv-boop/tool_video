@@ -53,6 +53,10 @@
 .stp-st.missing{background:rgba(255,107,107,.15);color:var(--red)}
 .stp-st.old,.stp-st.login{background:rgba(255,166,77,.15);color:var(--orange)}
 .stp-st.run{background:rgba(79,209,181,.15);color:var(--teal)}
+/* mục tuỳ chọn chưa cài: trung tính (không phải lỗi) */
+.stp-st.optional{background:rgba(141,153,140,.15);color:var(--muted)}
+.stp-label.optional{color:var(--muted)}
+.stp-row.optional .stp-detail{color:var(--muted)}
 .stp-main{min-width:0;display:flex;flex-direction:column;gap:3px}
 .stp-name{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .stp-name b{font-size:13px}
@@ -78,3 +82,22 @@
 .stp-modal-box textarea{flex:1;min-height:420px;resize:vertical;font:12px/1.5 var(--mono);background:rgba(0,0,0,.35);color:inherit;
   border:1px solid var(--line);border-radius:10px;padding:10px}
 @media (max-width:1250px){.stp-groups{grid-template-columns:minmax(0,1fr)}}
+.stp-restart{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--teal);padding:6px 10px;border-radius:9px;border:1px dashed rgba(79,209,181,.45)}
+
+/* ⬆ Cập nhật trong app (ui/update.js) */
+.upd-badge{flex:none;height:26px;padding:0 10px;margin-right:6px;border-radius:8px;background:var(--lime);color:var(--lime-ink);font-size:12px;font-weight:700;white-space:nowrap}
+.upd-modal{position:fixed;inset:0;background:#000a;z-index:85;display:flex;align-items:center;justify-content:center;padding:16px}
+.upd-box{width:min(560px,100%);max-height:90vh;overflow:auto;padding:18px;border-radius:14px;background:var(--panel);border:1px solid var(--line2);display:flex;flex-direction:column;gap:10px}
+.upd-box h3{margin:0;font-size:16px}
+.upd-ver{display:flex;gap:14px;flex-wrap:wrap;align-items:baseline}
+.upd-notes{padding:10px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}
+.upd-notes pre{margin-top:6px;white-space:pre-wrap;font:inherit;color:var(--muted);max-height:220px;overflow:auto}
+.upd-bar{height:8px;border-radius:6px;background:var(--card2);overflow:hidden}
+.upd-bar i{display:block;height:100%;background:var(--lime);transition:width .3s}
+.upd-ok{color:var(--lime)}
+.upd-err{color:#ffb3b3}
+.upd-auto{display:flex;gap:8px;align-items:center;justify-content:flex-start;font-size:12.5px;width:100%}
+.upd-auto input{width:auto;flex:none;margin:0}
+.upd-box footer{display:flex;gap:8px;align-items:center}
+.upd-sp{flex:1}
+.web-restart{position:fixed;inset:0;z-index:90;background:#000c;display:flex;align-items:center;justify-content:center;color:var(--text);font-size:15px;font-weight:600;text-align:center;padding:20px}

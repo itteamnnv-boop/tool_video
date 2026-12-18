@@ -8,6 +8,7 @@ from pathlib import Path
 from ..image_library import IMAGES_DIR, summary
 from ..llm.image_engines import ENGINES, fit_aspect, generate, normalize, save_images
 from ..templates_registry import registry
+from ..users import owner_name
 from ..util import slugify, unique_dir, write_json
 from . import Cancelled
 from .tasks import TaskPool
@@ -151,7 +152,8 @@ class ImageRunner:
         meta = {"id": job_dir.name, "title": job["title"], "prompt": prompt, "engine": job["engine"],
                 "pinterest": (job["pinterest"] or {}).get("keyword", ""),
                 "engine_name": spec["name"], "aspect": job["aspect"], "count": len(paths),
-                "created_at": created.isoformat(timespec="seconds"), "files": [p.name for p in paths]}
+                "created_at": created.isoformat(timespec="seconds"), "files": [p.name for p in paths],
+                "owner": owner_name()}  # 👥 người tạo
         write_json(job_dir / "meta.json", meta)
         self._log(f"Đã tạo {len(paths)} ảnh", "ok")
         self._progress(100, "Hoàn tất", "finish")

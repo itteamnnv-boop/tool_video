@@ -22,6 +22,7 @@ from .pipeline.composer import compose
 from .pipeline.tts import RATES, VOICES, role_voice, synthesize
 from .studio import ASPECTS, FPS, LOGO_CORNERS, POST_STYLES, ask_model, fit_clip, stamp_logo
 from .util import slugify, unique_dir
+from .users import owner_name  # 👥 người tạo
 
 log = logging.getLogger(__name__)
 VIDEO_EXT = {".mp4", ".mov", ".webm", ".m4v", ".mkv"}
@@ -108,7 +109,7 @@ class PostRunner:
     def start(self, form: dict) -> dict:
         opts = clean(form)
         jid = uuid.uuid4().hex[:10]
-        self.jobs[jid] = {"id": jid, "name": opts["name"], "status": "queued", "pct": 0, "stage": "Chờ đến lượt",
+        self.jobs[jid] = {"id": jid, "owner": owner_name(), "name": opts["name"], "status": "queued", "pct": 0, "stage": "Chờ đến lượt",
                           "log": [], "created_at": int(time.time() * 1000), "clips": len(opts["clips"]),
                           "path": "", "url": "", "error": "", "post": {}}
         self._cancel[jid] = threading.Event()
@@ -123,7 +124,11 @@ class PostRunner:
         return self.state()
 
     def state(self) -> dict:
-        return {"jobs": sorted(self.jobs.values(), key=lambda j: j["created_at"], reverse=True)[:20],
+        from .users import space  # 👥 chỉ việc hậu kỳ của không gian đang dùng
+
+        sp = space()
+        mine = [j for j in self.jobs.values() if (j.get("owner") or "") == sp]
+        return {"jobs": sorted(mine, key=lambda j: j["created_at"], reverse=True)[:20],
                 "done": self.finished()}
 
     def finished(self) -> list:

@@ -7,10 +7,11 @@ import uuid
 from pathlib import Path
 
 from .paths import DATA_DIR
+from .users import ScopedPath
 from .util import read_json, write_json
 
-FILE = DATA_DIR / "studio_kinds.json"
-FRAMES_DIR = DATA_DIR / "studio_kinds_frames"  # 📸 khung mẫu của từng mẫu: <key>/frame_XX.jpg
+FILE = ScopedPath(DATA_DIR, "studio_kinds.json")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
+FRAMES_DIR = ScopedPath(DATA_DIR / "studio_kinds_frames")  # 📸 khung mẫu của từng mẫu: <key>/frame_XX.jpg
 MAX_KINDS = 40
 MAX_FRAMES = 24
 _lock = threading.Lock()

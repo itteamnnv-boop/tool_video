@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import browser_profiles
+from ..users import as_space, owner_name  # 👥 người tạo, không gian của task
 
 from . import common as _c
 from .common import HubError, QUOTA_HINT, RATIOS, VIDEO_SECONDS, _uid, compose_images, now_ms, plan
@@ -36,7 +37,7 @@ class QueueMixin:
             for i, prompt in enumerate(prompts[:200]):
                 own = ([images[i]] if i < len(images) else []) if pairing else images
                 refs, notes = compose_images(prompt, self.hub, own, self._take_rotate)
-                base = {"project": project, "kind": kind, "ratio": ratio, "images": refs, "notes": notes,
+                base = {"owner": owner_name(), "project": project, "kind": kind, "ratio": ratio, "images": refs, "notes": notes,
                         "status": "queued", "account": "", "attempts": 0, "started_at": 0, "finished_at": 0,
                         "files": [], "error": "", "log": []}
                 if kind == "video" and seconds > ms.MUSE_CLIP_MAX:
@@ -44,7 +45,7 @@ class QueueMixin:
                     no += 1
                     title = next((x.strip() for x in prompt.splitlines() if x.strip()), "Video")
                     title = ms.HEADER_RE.sub("", title).strip() or title
-                    g = {"id": _uid("g"), "project": project, "mode": "split", "ratio": ratio, "status": "running",
+                    g = {"id": _uid("g"), "owner": owner_name(), "project": project, "mode": "split", "ratio": ratio, "status": "running",
                          "created_at": now_ms() + i, "outputs": [], "bgm": False, "versions": 1, "version": 1,
                          "batch": batch, "no": no, "title": title[:70], "method": "direct", "duration": str(seconds),
                          "merge": True, "scenes": [prompt[:2000]]}
@@ -125,7 +126,7 @@ class QueueMixin:
                 if self._stopped:
                     continue
                 with self._lock:
-                    paused = {p["id"] for p in self.hub["projects"] if p.get("paused")}
+                    paused = {p["id"] for p in self.hub.all_projects() if p.get("paused")}  # 👥 mọi không gian
                     picks = plan(self.tasks, self.accounts(), self.hub["settings"], dict(self._running), paused,
                                  now_ms())
                     for task_id, acc_id in picks:
@@ -134,7 +135,8 @@ class QueueMixin:
                         task["attempts"] = int(task.get("attempts") or 0) + 1
                         self._running[task_id] = acc_id
                         self._cancel[task_id] = threading.Event()
-                        threading.Thread(target=self._run, args=(task_id, acc_id), daemon=True).start()
+                        with as_space(task.get("owner") or ""):  # 👥 file tải về vào không gian của chủ task
+                            threading.Thread(target=self._run, args=(task_id, acc_id), daemon=True).start()
                     if picks:
                         self._save()
                 if picks:

@@ -258,7 +258,7 @@ class SystemApi:
                 items.append({"source": src, "label": label, "view": view, "id": t["id"], "title": t.get("title") or "",
                               "status": _POOL.get(t.get("status"), "running"), "pct": float(t.get("pct") or 0),
                               "text": t.get("error") or t.get("status_text") or "", "created": _ms(t.get("created_at")),
-                              "started": 0, "cancel": True, "_raw": t.get("result")})
+                              "started": 0, "cancel": True, "_raw": t.get("result"), "owner": t.get("owner") or ""})
         hub = self._muse_hub
         with hub._lock:  # hàng đợi Muse: task video / ảnh (task của video kịch bản cũng nằm ở đây)
             tasks = [dict(t) for t in hub.tasks]
@@ -271,7 +271,7 @@ class SystemApi:
                           "title": f"{'🎬' if t.get('kind') == 'video' else '🖼'} {_first_line(t.get('prompt'))}",
                           "status": status, "pct": 0, "text": text, "created": _ms(t.get("created_at")),
                           "started": int(t.get("started_at") or 0), "finished": int(t.get("finished_at") or 0),
-                          "cancel": status in ("queued", "running"), "grouped": bool(t.get("group")),
+                          "cancel": status in ("queued", "running"), "grouped": bool(t.get("group")), "owner": t.get("owner") or "",
                           "_raw": t.get("files") or []})
         for g in groups:  # video từ Kịch bản / LadiPage / Video mẫu — gom nhiều task + ghép
             status = _GROUP.get(g.get("status"), "running")
@@ -279,13 +279,14 @@ class SystemApi:
                           "title": f"🎞 {_first_line(g.get('title'))}", "status": status, "pct": 0,
                           "text": g.get("error") or ("Đang ghép các đoạn…" if g.get("status") == "finishing" else ""),
                           "created": _ms(g.get("created_at")), "started": 0, "finished": int(g.get("finished_at") or 0),
-                          "cancel": False, "_raw": g.get("outputs") or []})
+                          "cancel": False, "_raw": g.get("outputs") or [], "owner": g.get("owner") or ""})
         for j in list(self._muse_post.jobs.values()):  # tab Hậu kỳ
             status = _POST.get(j.get("status"), "running")
             items.append({"source": "mpost", "label": "Muse · Hậu kỳ", "view": "mstudio", "tab": "post", "id": j["id"],
                           "title": f"✂ {j.get('name') or 'Hậu kỳ'}", "status": status, "pct": float(j.get("pct") or 0),
                           "text": j.get("error") or j.get("stage") or "", "created": _ms(j.get("created_at")),
-                          "started": 0, "cancel": status in ("queued", "running"), "_raw": j.get("path") or ""})
+                          "started": 0, "cancel": status in ("queued", "running"), "_raw": j.get("path") or "",
+                          "owner": j.get("owner") or ""})
         if self._seedance.running:  # Seedance chạy theo lô — 1 dòng tổng
             items.append({"source": "seedance", "label": "Seedance", "view": "seedance", "id": "seedance",
                           "title": "Seedance — đang gửi / tải video", "status": "running", "pct": 0,
@@ -305,8 +306,11 @@ class SystemApi:
                 self._results(i)
         for i in items:
             i.pop("_raw", None)
+        from ..users import store as user_store  # 👥 tên hiển thị của người tạo (cột "ai tạo" ở ⏳)
+
+        owners = {u["username"]: u["name"] for u in user_store().list()}
         return _ok(running=sum(i["status"] == "running" for i in active), queued=sum(i["status"] == "queued" for i in active),
-                   active=active, recent=ended, now=now)
+                   active=active, recent=ended, now=now, owners=owners)
 
     def _post_items(self) -> list:
         """Bài lên lịch (app tự đăng): đang chờ giờ → queued; vừa đăng theo lịch / lỗi / lỡ lịch → mục gần đây."""
@@ -316,7 +320,8 @@ class SystemApi:
         for p in posts:
             sch, auto = p.get("schedule"), p.get("auto")
             base = {"source": "post", "label": "Bài đăng · lịch", "view": "posts", "id": p["id"],
-                    "title": f"📣 {p.get('title') or 'Bài đăng'}", "pct": 0, "started": 0}
+                    "title": f"📣 {p.get('title') or 'Bài đăng'}", "pct": 0, "started": 0,
+                    "owner": p.get("owner") or ""}
             if sch and p.get("status") == "queued":
                 when = datetime.fromtimestamp(sch["at"]).strftime("%H:%M %d/%m")
                 out.append({**base, "status": "running" if sch.get("running") else "queued",

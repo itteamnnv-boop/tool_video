@@ -53,6 +53,8 @@
   }
 
   function menuOn(item, menus) {
+    const me = window.__VA_USER;  // 👥 giao diện web: màn ngoài quyền tài khoản luôn ẩn
+    if (me && !['folder', 'help'].includes(item.view) && !(me.views || []).includes(item.view)) return false;
     if (LOCKED.includes(item.view)) return true;
     const v = (menus || {})[item.view];
     return v === undefined ? item.def : !!v;
@@ -291,7 +293,7 @@
       cb.onchange = async () => {
         const cur = new Set(state.boot.settings.locked_screens || []);
         if (cb.checked) cur.add(cb.dataset.scrlock); else cur.delete(cb.dataset.scrlock);
-        state.boot.settings = await api('save_settings', { locked_screens: [...cur] });
+        if (!takeSettings(await api('save_settings', { locked_screens: [...cur] }))) { cb.checked = !cb.checked; return; }
         const saved = state.boot.settings.locked_screens || [];
         if (saved.includes(cb.dataset.scrlock) !== cb.checked) {
           cb.checked = !cb.checked;
@@ -308,7 +310,7 @@
   }
 
   async function saveMenus(menus) {
-    state.boot.settings = await api('save_settings', { menus });
+    if (!takeSettings(await api('save_settings', { menus }))) return;
     applyMenus();
     const box = $('#setBlock-features .set-block-body');
     if (box) box.innerHTML = featuresHtml();
@@ -354,7 +356,11 @@
           <label class="field"><span>Âm lượng nhạc nền (0–1)</span><input id="setBgmVol" type="number" min="0" max="1" step="0.01" value="${s.bgm_volume}"></label>
           <label class="field"><span>Video tạo song song</span><select id="setParVideo">${opt([1, 2, 3, 4, 5, 6, 8, 10].map(n => [n, `${n} luồng (${n} Chrome)`]), s.max_parallel_video || 2)}</select></label>
           <label class="field"><span>Tác vụ ảnh song song</span><select id="setParImage">${opt([1, 2, 3, 4, 5, 6].map(n => [n, `${n} luồng`]), s.max_parallel_image || 2)}</select></label>
+          <label class="field"><span>Dự án Studio song song</span><select id="setParStudio">${opt([1, 2, 3, 4, 5, 6].map(n => [n, `${n} luồng`]), s.max_parallel_studio || 2)}</select></label>
+          <label class="field"><span>Workflow chạy song song</span><select id="setParWorkflow">${opt([1, 2, 3, 4, 5, 6].map(n => [n, `${n} luồng`]), s.max_parallel_workflow || 1)}</select></label>
+          <label class="field"><span>Chiến dịch chạy song song</span><select id="setParCampaign">${opt([1, 2, 3, 4, 5, 6].map(n => [n, `${n} luồng`]), s.max_parallel_campaign || 2)}</select></label>
         </div>
+        <p class="muted" style="margin:4px 0 10px">👥 Nhiều người dùng cùng gửi việc: chỗ trống được chia luân phiên — người đang chạy ít tác vụ hơn được chạy trước. Model chạy qua trình duyệt (Grok, ChatGPT…): mỗi profile làm 1 việc một lúc → muốn chạy song song cần nhiều profile gán cho model đó.</p>
         <div class="field"><span>Thư mục nhạc nền (trống = nhạc nền tự tổng hợp)</span>
           <div class="inline"><input id="setMusic" value="${esc(s.music_dir)}" readonly><button class="btn ghost" id="setMusicPick" type="button">Chọn…</button><button class="btn ghost" id="setMusicClear" type="button">Xoá</button></div></div>
         <label class="field"><span>🗣 Từ điển phát âm — tên riêng / thương hiệu giọng đọc hay đọc sai (mỗi dòng: viết = đọc). Áp cho VieNeu, giọng đọc Edge và lời thoại video; phụ đề vẫn giữ chữ gốc</span>
@@ -511,6 +517,8 @@
 
   /** Thao tác cần quyền quản trị (VD sửa quy trình Canvas): đã mở khoá → true; chưa → hộp nhập mật khẩu, đúng → true. */
   window.requireAdmin = async function (what = 'chỉnh sửa') {
+    // 👥 Giao diện Web đã đăng nhập tài khoản: quyền theo phân quyền (máy chủ kiểm từng lệnh) → không hỏi mật khẩu quản trị
+    if (window.__VA_WEB && window.__VA_USER) return true;
     const st = await lockState();
     if (st.unlocked) return true;
     return new Promise(resolve => {
@@ -575,13 +583,13 @@
     body.oninput = mark;
     body.onchange = mark;
     $('#setOutPick').onclick = async () => {
-      state.boot.settings = await api('pick_output_dir');
+      if (!takeSettings(await api('pick_output_dir'))) return;
       $('#setOut').value = state.boot.settings.output_dir;
       renderHeader();
       refreshVideos();
     };
     $('#setMusicPick').onclick = async () => {
-      state.boot.settings = await api('pick_music_dir');
+      if (!takeSettings(await api('pick_music_dir'))) return;
       $('#setMusic').value = state.boot.settings.music_dir;
     };
     $('#setMusicClear').onclick = () => { $('#setMusic').value = ''; setDirty(true); };
@@ -698,6 +706,9 @@
       fps: parseInt($('#setFps').value, 10),
       max_parallel_video: parseInt($('#setParVideo').value, 10),
       max_parallel_image: parseInt($('#setParImage').value, 10),
+      max_parallel_studio: parseInt($('#setParStudio').value, 10),
+      max_parallel_workflow: parseInt($('#setParWorkflow').value, 10),
+      max_parallel_campaign: parseInt($('#setParCampaign').value, 10),
       offer_mode: $('#setOfferMode').value,
       pronounce: $('#setPronounce').value,
       bgm_volume: Math.max(0, Math.min(1, parseFloat($('#setBgmVol').value) || 0)),
@@ -708,7 +719,7 @@
     };
     const before = sharedModels();
     const apiBefore = !!state.boot.settings.use_api_models;
-    state.boot.settings = await api('save_settings', values);
+    if (!takeSettings(await api('save_settings', values))) return;
     if (!!state.boot.settings.use_api_models !== apiBefore) {  // đổi chế độ model → tải lại để mọi danh sách model cập nhật
       toast(state.boot.settings.use_api_models ? 'Đã bật model qua API key — đang tải lại…' : 'Chỉ dùng model trình duyệt — đang tải lại…', 'ok');
       setDirty(false);
