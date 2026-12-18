@@ -22,9 +22,9 @@ DEFAULTS = {
     "fcanvas_model_video": "grok_browser", "fcanvas_model_assist": "claude_browser",
     # 📋 tác vụ Canvas: số tác vụ chạy cùng lúc (còn lại chờ) — Canvas / Grok Canvas
     "canvas_task_parallel": 2, "fcanvas_task_parallel": 2,
-    # 🧠 cách gọi model CHỮ theo hãng: "browser" (trình duyệt) | "cli" (Claude Code / Codex / Gemini CLI / Grok CLI);
-    # CLI lỗi → lượt đó chạy bằng trình duyệt (llm_cli_fallback)
-    "llm_mode_claude": "browser", "llm_mode_chatgpt": "browser", "llm_mode_gemini": "browser", "llm_mode_grok": "browser",
+    # 🧠 cách gọi model CHỮ: CỐ ĐỊNH — Claude qua CLI (Claude Code), mọi hãng khác qua trình duyệt (cli_chat.mode);
+    # các khoá llm_mode_* chỉ còn để đọc file cũ. Claude CLI lỗi → lượt đó chạy claude.ai trên trình duyệt (llm_cli_fallback)
+    "llm_mode_claude": "cli", "llm_mode_chatgpt": "browser", "llm_mode_gemini": "browser", "llm_mode_grok": "browser",
     "llm_mode_muse": "browser", "llm_cli_fallback": True,
     "grok_cli_key": "",  # xAI API key cho Grok CLI (chỉ truyền vào lượt chạy Grok CLI)
     # 🎬 Trợ lý TVC: Claude Code chạy skill tvc-livestream-capcut — thư mục làm việc ("" = D:/CapCut), model Claude ("" = mặc
@@ -35,6 +35,8 @@ DEFAULTS = {
     "ngrok_on": False, "ngrok_domain": "", "ngrok_auto": False,  # 🌍 ngrok (mặc định tắt)
     "update_repo": "", "update_auto_check": True,  # ⬆ cập nhật trong app ("" = repo mặc định trong app/updater.py)
     "web_access_on": False, "web_access_port": 47870,  # 🌐 Giao diện Web (app/web_access.py) — mặc định tắt
+    # 🖥 Chế độ Máy chủ (app/server_mode.py): người dùng chỉ dùng Web; kiểm tra đăng nhập profile mỗi N phút (0 = tắt)
+    "server_mode": True, "srv_check_min": 60,
     # 🔒 màn bị khoá bằng mật khẩu quản trị (Cài đặt → Bảo mật → Khoá màn hình) — mã màn (data-view) ở thanh bên
     "locked_screens": [],
     "fcanvas_profile_text": "", "fcanvas_profile_image": "", "fcanvas_profile_video": "", "fcanvas_profile_assist": "",
@@ -127,8 +129,9 @@ class Settings:
             self._data = new
         return changed
 
-    def _api_off(self) -> bool:
-        return not self._data.get("use_api_models", False)
+    @staticmethod
+    def _api_off() -> bool:
+        return True  # 🔑 app CHỈ dùng model trình duyệt (Claude: CLI) — đã bỏ mọi tuỳ chọn API key (app/api_mode.py)
 
     def get(self, key: str, default=None):
         if key.endswith("_api_key") and self._api_off():  # 🔑 chỉ dùng model trình duyệt → không khoá API nào được dùng
@@ -137,7 +140,7 @@ class Settings:
         return clean_api_key(value) if key.endswith("_api_key") else value  # khoá đã lưu từ trước vẫn được làm sạch
 
     def all(self) -> dict:
-        data = dict(self._data)
+        data = {**self._data, "use_api_models": False}
         if self._api_off():  # khoá API đang ẩn → không gửi lên giao diện
             data.update({k: "" for k in data if k.endswith("_api_key")})
         return data
@@ -146,7 +149,7 @@ class Settings:
         with self._lock:
             off = self._api_off()  # trạng thái TRƯỚC lần lưu này: ô khoá đang ẩn / che → không bao giờ ghi khoá
             for key, value in (values or {}).items():
-                if key.endswith("_api_key") and off:  # (kể cả lần bật lại: ô đang rỗng vì bị che → không xoá khoá đã lưu)
+                if (key.endswith("_api_key") and off) or key == "use_api_models":  # không bật lại API được
                     continue
                 if key in DEFAULTS:
                     self._data[key] = clean_api_key(value) if key.endswith("_api_key") else value

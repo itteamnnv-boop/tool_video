@@ -1,3 +1,5 @@
-﻿- Sửa: Trợ lý TVC không còn dùng Claude in Chrome (có thể chạy nhầm trên Chrome máy cá nhân khác, clip Grok tải về sai máy nên không dựng được draft). Clip nói Grok giờ tạo trên MÁY CHỦ bằng Chrome hồ sơ Grok của app và ghi thẳng vào thư mục dự án (05_grok_video).
-- An toàn hơn: mọi tải lên / tải về / chạy model đều trên máy chủ; Claude CLI chặn Claude in Chrome.
-- Lưu ý: cần đăng nhập Grok trên máy chủ (Grok Browser → Đăng nhập) trước khi chạy Trợ lý TVC.
+﻿- Sửa: Trợ lý TVC không còn điều khiển Chrome / tài khoản ngoài app (Claude in Chrome "Browser 1", chrome-devtools, playwright…). Chỉ dùng profile trình duyệt đã đăng nhập trong app; không đăng xuất, đổi tài khoản hay hỏi mật khẩu.
+- Claude CLI của app dùng thư mục cấu hình riêng (không nạp extension / plugin của Windows). CẦN đăng nhập Claude lại 1 lần: Cài đặt → 🖥 Máy chủ → Đăng nhập Claude (trên máy chủ).
+- Chế độ Máy chủ (chỉ dùng Web): Giao diện Web + ngrok tự bật khi app chạy; nút ✕ chỉ thu nhỏ; Cài đặt → 🖥 Máy chủ: tự chạy khi đăng nhập Windows + tự mở lại khi app thoát bất thường, không cho máy ngủ, tệp thoát Remote Desktop giữ phiên, tắt máy chủ.
+- Nút 🖥 Máy chủ trên Web (Quản trị): phiên bản, tác vụ, Claude, ổ đĩa, đăng nhập từng profile model (tự kiểm tra mỗi 60 phút, không tốn lượt, báo khi bị đăng xuất), Chrome đang mở.
+- Quản trị quản lý Người dùng ngay trên Web.

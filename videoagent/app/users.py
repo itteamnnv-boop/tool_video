@@ -59,9 +59,9 @@ READ_RE = re.compile(
     r"|_(state|list|get|meta|status|logs?|history|library|overview|tasks|sources|preview|thumbs|info|options|models|"
     r"models_get|presets|lists|templates|check|env|accounts|quota|interests|report|runs|run_get|lock_state|chats|"
     r"kinds|ref_thumbs|live_preview|voice_preview|desktop_path|page_posts|prompts|heygen_lists|chat_state)$")
-ADMIN_PREFIX = ("settings_", "save_settings", "license_", "llm_", "profiles_", "browser_login", "setup_", "mcp_",
+ADMIN_PREFIX = ("settings_", "save_settings", "license_", "llm_", "profiles_", "browser_login", "rview_", "setup_", "mcp_",
                 "fb_", "app_refresh", "users_", "web_access_", "zalo_", "offer_answer",
-                "update_", "ngrok_")  # ⬆ cập nhật app, 🌍 ngrok: chỉ Quản trị
+                "update_", "ngrok_", "srv_", "srvsetup_")  # ⬆ cập nhật app, 🌍 ngrok, 🖥 máy chủ: chỉ Quản trị
 SCREEN_PREFIX = (("fcanvas_", "fcanvas"), ("canvas_", "canvas"), ("cast_", "cast"), ("ch_", "channel"),
                  ("content_", "content"), ("mstudio_", "mstudio"), ("mhub_", "mstudio"), ("studio_", "studio"),
                  ("hyperframes_", "studio"), ("whiteboard_", "studio"), ("transition_sound_", "studio"),

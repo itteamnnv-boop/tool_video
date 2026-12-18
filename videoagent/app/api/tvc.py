@@ -118,6 +118,12 @@ class TvcApi:
                 target = str(Path(info["path"]) / info["state"]["preview"])
             if not target:
                 raise ValueError("Chưa có")
+            from .. import osutil
+
+            if what == "draft" and osutil.in_web():  # 🌐 draft nằm trong CapCut của máy chủ → tải .zip (kèm CAI_DRAFT.bat)
+                z = self._tvc().draft_zip(str(name or ""))
+                osutil.offer(z)
+                return str(z)
             open_path(target)
             return target
         return self._tvc_call("opened", go)

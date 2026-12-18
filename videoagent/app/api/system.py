@@ -63,6 +63,10 @@ def _first_line(text, n: int = 90) -> str:
     return line if len(line) <= n else line[: n - 1] + "…"
 
 
+CLI_WEB_LOGIN = ("Đăng nhập Claude Code cần làm 1 lần NGAY TRÊN MÁY CHỦ (Remote Desktop vào máy chủ → mở Terminal → chạy "
+                 "`claude` rồi /login). Phiên tự gia hạn; kiểm tra bằng nút Thử. Giao diện Web không mở được Terminal của máy chủ.")
+
+
 class SystemApi:
     # ---- 🧠 model chữ qua CLI (Cài đặt → Trình duyệt → Cách gọi model chữ)
     def llm_cli_status(self, refresh: bool = False) -> dict:
@@ -76,7 +80,7 @@ class SystemApi:
             cli_install.refresh_path()
         return _ok(clis=[{**cli_chat.status(site, bool(refresh)), "mode": cli_chat.mode(settings, site),
                           "npm_pkg": cli_chat.NPM_PKG.get(site, ""), "can_login": site in cli_chat.LOGIN_ARGS}
-                         for site in cli_chat.CLIS], fallback=settings.get("llm_cli_fallback", True) is not False,
+                         for site in (cli_chat.ONLY_CLI,)], fallback=settings.get("llm_cli_fallback", True) is not False,
                    node=cli_install.node_status(), job=cli_install.job(),
                    python=cli_install.python_status(bool(refresh)),  # cài muse-cli cần Python 3.10+ / uv / pipx
                    grok_key=bool(cli_chat.grok_key()))  # Cài đặt / GROK_API_KEY / ~/.grok/user-settings.json
@@ -123,6 +127,10 @@ class SystemApi:
         """🔑 Mở cửa sổ Terminal chạy lệnh đăng nhập CLI (đăng nhập cần tương tác trên trình duyệt)."""
         from ..llm import cli_install
 
+        from .. import osutil
+
+        if osutil.in_web():  # 🌐 Terminal đăng nhập sẽ mở trên màn hình máy chủ — người dùng Web không thấy
+            return {"ok": False, "error": CLI_WEB_LOGIN}
         locked = self._settings_locked()
         if locked:
             return locked

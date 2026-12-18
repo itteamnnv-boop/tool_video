@@ -10,7 +10,8 @@ SKILL.md: hỏi đầu vào, tra NNV, kịch bản, Codex, Grok, build_draft, pr
 App làm:
   • khung chat: tin Claude (chữ + công cụ đang chạy), câu hỏi lựa chọn (AskUserQuestion) → nút bấm cho bạn trả lời
   • hỏi quyền (chính sách "a"): tự cho phép đọc / tra cứu, ghi file trong thư mục gốc, lệnh chạy script skill /
-    ffmpeg / capcut-cli / codex… trong thư mục gốc, grok_video (ảnh + file ra trong thư mục gốc), NNV MCP chỉ đọc; còn lại (tải file, cài gói, ghi
+    ffmpeg / capcut-cli… trong thư mục gốc, grok_video / muse_video / image_gen (model trên trình duyệt máy chủ,
+    ảnh + file ra trong thư mục gốc), NNV MCP chỉ đọc; CHẶN codex / gemini / grok / muse-cli (chỉ Claude dùng CLI); còn lại (tải file, cài gói, ghi
     ngoài thư mục gốc, lệnh nguy hiểm…) → hộp Cho phép / Từ chối trên màn
   • lưu hội thoại (DATA_DIR/tvc_chats) + session_id để mở lại phiên (resume)
 """
@@ -39,7 +40,7 @@ READ_TOOLS = {"Read", "Glob", "Grep", "LS", "WebFetch", "WebSearch", "TodoWrite"
 WRITE_TOOLS = {"Write": "file_path", "Edit": "file_path", "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 SHELL_TOOLS = {"Bash", "PowerShell"}
 NNV_READ = ("find", "aggregate", "count_documents", "list_databases", "list_collections", "sample_schema")
-SAFE_CMDS = {"python", "py", "python3", "ffmpeg", "ffprobe", "capcut-cli", "capcut", "codex", "node", "npx", "ls", "dir",
+SAFE_CMDS = {"python", "py", "python3", "ffmpeg", "ffprobe", "capcut-cli", "capcut", "node", "npx", "ls", "dir",
              "cat", "type", "mkdir", "echo", "cd", "head", "tail", "find", "test", "get-childitem", "get-content",
              "set-location", "test-path", "copy-item", "cp", "where", "pwd", "wc", "sort"}
 # luôn hỏi: tải từ mạng, cài gói, xoá đệ quy, đổi hệ thống, đẩy git…
@@ -55,13 +56,25 @@ và {root}\\_input\\san_pham. Khi cần gửi file cho người dùng (preview M
 câu trả lời — app hiện ảnh / video / âm thanh ngay trong khung chat. Hỏi lựa chọn bằng công cụ AskUserQuestion (app hiện thành
 nút bấm). Trả lời người dùng bằng tiếng Việt.
 
-MỌI THỨ CHẠY TRÊN MÁY CHỦ NÀY (máy chạy app), KHÔNG chạy trên máy cá nhân của người dùng:
-- Bước tạo clip nói bằng Grok Imagine: KHÔNG dùng Claude in Chrome (đã tắt — extension có thể nằm trên máy khác nên ảnh
-  tải lên / clip tải về bị sai máy). Thay cả mục "Claude in Chrome / tải bằng <a download> / collect_downloads.py" của skill
-  bằng công cụ mcp__vibe_fb__grok_video: image = ảnh cảnh (VD <dự án>\\04_anh\\codex\\v1.png), prompt = prompt Grok của
-  clip (hành động + she says: "…"), out = <dự án>\\05_grok_video\\v1.mp4, duration "10s", resolution "720p". App mở Grok
-  bằng Chrome hồ sơ Grok của máy chủ và ghi file mp4 thẳng vào dự án; gọi tuần tự từng clip (mỗi lần chờ vài phút).
-  Lỗi "Rate limit" / chưa đăng nhập → dừng, báo người dùng (đăng nhập Grok trong app trên máy chủ: Grok Browser → Đăng nhập).
+MỌI THỨ CHẠY TRÊN MÁY CHỦ NÀY (máy chạy app), KHÔNG chạy trên máy cá nhân của người dùng. CHỈ Claude (bạn) dùng CLI;
+mọi model khác chạy trên TRÌNH DUYỆT của máy chủ qua công cụ của app — app sẽ CHẶN lệnh codex / gemini / grok / muse-cli
+và các script skill gọi chúng (gen_images.py, muse_video.py, collect_downloads.py). Thay các bước của skill như sau:
+- Ảnh cảnh (bước "Codex CLI" / gen_images.py): với từng clip trong du_an.json gọi mcp__vibe_fb__image_gen: prompt =
+  image_prompt của clip (giữ yêu cầu giữ mặt người mẫu + nhãn sản phẩm), refs = [ảnh người mẫu, ảnh sản phẩm] trong
+  <dự án>\\00_input (hoặc {root}\\_input), out = <dự án>\\04_anh\\codex\\<clip_id>.png, aspect "2:3". Bỏ qua ảnh đã có;
+  gọi tuần tự; xem lại ảnh (Read) như skill dặn, ảnh hỏng thì gọi lại.
+- Clip nói Grok (bước "Claude in Chrome" / collect_downloads.py): mcp__vibe_fb__grok_video: image = ảnh cảnh
+  (<dự án>\\04_anh\\codex\\v1.png), prompt = prompt Grok của clip (hành động + she says: "…"), out =
+  <dự án>\\05_grok_video\\v1.mp4, duration "10s", resolution "720p". Claude in Chrome đã tắt (extension có thể ở máy khác).
+- Clip nói Muse (skill bản -muse, bước muse_video.py / muse-cli): mcp__vibe_fb__muse_video với cùng tham số
+  (image, prompt = lời dặn image-to-video + lời thoại nguyên văn, out = <dự án>\\05_grok_video\\<clip_id>.mp4, duration "10s").
+- Mỗi lần gọi chờ vài phút; gọi tuần tự từng clip. Lỗi hết lượt / chưa đăng nhập → dừng, báo người dùng (đăng nhập
+  ChatGPT / Grok / Muse trong app trên máy chủ: Cài đặt → Trình duyệt → Profile).
+- TÀI KHOẢN: chỉ dùng tài khoản & profile trình duyệt đã đăng nhập sẵn trong app — công cụ mcp__vibe_fb__… tự chọn
+  đúng profile. TUYỆT ĐỐI không điều khiển Chrome / trình duyệt nào khác (Claude in Chrome, "Browser 1", chrome-devtools,
+  playwright, computer-use… đều bị app chặn), không đăng xuất, không đổi tài khoản, không nhập hay hỏi mật khẩu, không
+  bảo người dùng đăng nhập trong một tab Chrome. Người dùng muốn dùng tài khoản khác → báo Quản trị thêm / đăng nhập
+  profile đó trong app (Cài đặt → Trình duyệt → Profile), rồi chạy lại.
 - Mọi file đầu vào / đầu ra (ảnh, video, nhạc, draft) nằm trong {root} của máy chủ; không hướng dẫn người dùng tải file
   về máy họ rồi chép lại.
 
@@ -133,7 +146,24 @@ FB_SERVER = "vibe_fb"
 FB_PAGES, FB_CREATE, FB_PUBLISH, FB_ADS_ACC, FB_AD_REQ = (
     f"mcp__{FB_SERVER}__{n}" for n in ("fb_pages", "fb_create_post", "fb_publish", "fb_ad_accounts", "fb_ad_request"))
 GROK_VIDEO = f"mcp__{FB_SERVER}__grok_video"  # Grok Imagine trên MÁY CHỦ (thay Claude in Chrome — có thể là máy cá nhân)
+IMAGE_GEN = f"mcp__{FB_SERVER}__image_gen"  # ảnh cảnh bằng ChatGPT… trên trình duyệt MÁY CHỦ (thay Codex CLI)
+MUSE_VIDEO = f"mcp__{FB_SERVER}__muse_video"  # clip Muse trên trình duyệt MÁY CHỦ (thay muse-cli)
+MEDIA_TOOLS = (GROK_VIDEO, IMAGE_GEN, MUSE_VIDEO)
+IMAGE_ENGINES = ("chatgpt_browser", "gemini_browser", "grok_browser", "muse_browser", "dola_browser")
+# 🌐 chỉ Claude dùng CLI: CLI model khác (Codex, Gemini, Grok, muse-cli) và script skill gọi chúng → chặn, dùng công cụ app
+OTHER_CLI = re.compile(r"(^|[\s;&|(\"'/\\])(codex|gemini|grok|muse-cli|muse_cli)(\.exe|\.cmd|\.ps1)?(?=[\s\"']|$)|"
+                       r"-m\s+muse_cli\b|gen_images\.py|muse_video\.py|collect_downloads\.py", re.I)
 REMOTE_CHROME = "mcp__claude-in-chrome__"
+# Công cụ trình duyệt / máy tính KHÔNG phải của app, nạp từ cấu hình Claude của tài khoản Windows (Claude in Chrome bản
+# CLI lẫn Desktop "Browser 1", chrome-devtools, playwright, computer-use…) → điều khiển Chrome & tài khoản ngoài app
+FOREIGN_SERVERS = ("mcp__claude-in-chrome", "mcp__Claude_in_Chrome", "mcp__computer-use", "mcp__computer_use")
+# lệnh shell mở / điều khiển trình duyệt ngoài app (Chrome riêng, Playwright, Puppeteer, cổng gỡ lỗi…)
+BROWSER_CMD = re.compile(r"(^|[\s;&|(\"'/\\])(chrome|msedge|firefox|brave)(\.exe)?(?=[\s\"']|$)|playwright|puppeteer|"
+                         r"selenium|--remote-debugging|\bstart\s+[\"']?https?://|Start-Process\s+[\"']?https?://", re.I)
+ONLY_APP_ACCOUNTS = ("Chỉ dùng tài khoản & profile trình duyệt đã đăng nhập sẵn trong app, qua công cụ của app: "
+                     f"ảnh cảnh {IMAGE_GEN}, clip Grok {GROK_VIDEO}, clip Muse {MUSE_VIDEO}. Không điều khiển Chrome nào khác, không đăng xuất / đổi tài khoản / nhập mật "
+                     "khẩu. Chưa đăng nhập hoặc hết lượt → dừng và báo Quản trị đăng nhập lại trong app (Cài đặt → "
+                     "Trình duyệt → Profile, hoặc nút 🔑 Đăng nhập trên Giao diện Web).")
 # Ads MCP (connector claude.ai FacebookADS): chỉ cho đọc; mọi công cụ khác (tạo / sửa / bật / xoá…) bị chặn trên màn này
 ADS_MCP_READ = re.compile(r"^(ads_get_|ads_insights_|ads_library_search$|ads_catalog_(list|get)_|ads_permission_list_|"
                           r"ads_experiment_list_tests$|ads_experiment_\w+_get_test$)")
@@ -144,6 +174,33 @@ def ads_mcp(tool: str) -> str:
     if not tool.startswith("mcp__") or "facebookads" not in tool.lower().replace("_", ""):
         return ""
     return tool.rsplit("__", 1)[-1]
+
+
+def foreign_tool(tool: str) -> bool:
+    """MCP không thuộc app: chỉ cho công cụ app (vibe_fb), connector FacebookADS và NNV MCP — còn lại (trình duyệt,
+    máy tính, connector khác nạp từ cấu hình Claude của tài khoản Windows) đều chặn."""
+    if not tool.startswith("mcp__"):
+        return False
+    if tool.startswith(FOREIGN_SERVERS):
+        return True
+    return not (tool.startswith(f"mcp__{FB_SERVER}__") or ads_mcp(tool) or "nnv" in tool.lower())
+
+
+def hard_block(tool: str, data: dict) -> str:
+    """Lý do chặn TUYỆT ĐỐI (kể cả chế độ tự động hay settings người dùng đã cho phép); được → ""."""
+    data = data if isinstance(data, dict) else {}
+    if tool.startswith(REMOTE_CHROME) or foreign_tool(tool):
+        return (f"Công cụ {tool} không thuộc app (có thể điều khiển Chrome / tài khoản khác, kể cả trên máy cá nhân). "
+                + ONLY_APP_ACCOUNTS)
+    if tool in SHELL_TOOLS:
+        cmd = str(data.get("command") or "")
+        if OTHER_CLI.search(cmd):
+            return ("App chỉ cho Claude dùng CLI; model khác chạy trên trình duyệt máy chủ. Không chạy Codex / Gemini / "
+                    "Grok / muse-cli hay gen_images.py / muse_video.py / collect_downloads.py. Ảnh cảnh: "
+                    f"{IMAGE_GEN}; clip Grok: {GROK_VIDEO}; clip Muse: {MUSE_VIDEO}.")
+        if BROWSER_CMD.search(cmd):
+            return "Không mở / điều khiển trình duyệt bằng lệnh. " + ONLY_APP_ACCOUNTS
+    return ""
 
 
 def native_claude() -> str:
@@ -508,31 +565,50 @@ class TvcClaude:
     def _norm(text: str) -> str:
         return str(text or "").replace("\\", "/").lower()
 
-    def _grok_job(self, args: dict) -> dict:
-        """Kiểm tra đầu vào grok_video: ảnh có thật, file ra .mp4 — cả hai trong thư mục gốc TVC của máy chủ."""
+    def _inside(self, raw, what: str) -> Path:
         root = self.viewer.root().resolve()
+        p = Path(str(raw or "").strip())
+        if not str(raw or "").strip() or not self._in_root(str(p)):
+            raise ValueError(f"{what} phải nằm trong thư mục dự án trên máy chủ ({root})")
+        return (p if p.is_absolute() else root / p).resolve()
 
-        def inside(raw: str, what: str) -> Path:
-            p = Path(str(raw or "").strip())
-            if not str(p) or not self._in_root(str(p)):
-                raise ValueError(f"{what} phải nằm trong thư mục dự án trên máy chủ ({root})")
-            return (p if p.is_absolute() else root / p).resolve()
-
-        image, out = inside(args.get("image"), "image"), inside(args.get("out"), "out")
-        if image.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not image.is_file():
-            raise ValueError(f"Không thấy ảnh cảnh {image} trên máy chủ")
-        if out.suffix.lower() != ".mp4":
-            raise ValueError("out phải là file .mp4")
+    def _media_job(self, args: dict, kind: str) -> dict:
+        """Kiểm tra đầu vào công cụ tạo ảnh / clip: ảnh có thật, file ra đúng đuôi — tất cả trong thư mục gốc TVC máy chủ.
+        kind: "grok" | "muse" (clip .mp4 từ 1 ảnh cảnh) | "image" (ảnh .png từ 0–4 ảnh tham chiếu)."""
         prompt = str(args.get("prompt") or "").strip()
         if not prompt:
             raise ValueError("Thiếu prompt")
-        return {"image": image, "out": out, "prompt": prompt, "duration": str(args.get("duration") or "10s"),
-                "resolution": str(args.get("resolution") or "720p"), "aspect": str(args.get("aspect") or "9:16")}
+        out = self._inside(args.get("out"), "out")
+        want = ".png" if kind == "image" else ".mp4"
+        if out.suffix.lower() != want:
+            raise ValueError(f"out phải là file {want}")
+        raw = args.get("refs") if kind == "image" else [args.get("image")]
+        raw = [r for r in (raw if isinstance(raw, list) else [raw]) if str(r or "").strip()][:4]
+        if kind != "image" and not raw:
+            raise ValueError("Thiếu image (ảnh cảnh)")
+        images = []
+        for r in raw:
+            img = self._inside(r, "image" if kind != "image" else "refs")
+            if img.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not img.is_file():
+                raise ValueError(f"Không thấy ảnh {img} trên máy chủ")
+            images.append(img)
+        job = {"kind": kind, "out": out, "prompt": prompt, "images": images,
+               "aspect": str(args.get("aspect") or ("2:3" if kind == "image" else "9:16"))}
+        if kind == "image":
+            engine = str(args.get("engine") or "chatgpt_browser")
+            if engine not in IMAGE_ENGINES:
+                raise ValueError(f"engine phải là 1 trong {', '.join(IMAGE_ENGINES)}")
+            job["engine"] = engine
+        else:
+            job.update(duration=str(args.get("duration") or "10s"), resolution=str(args.get("resolution") or "720p"))
+        return job
 
-    def _grok_video(self, job: dict) -> dict:
-        """Chạy Grok Imagine bằng Chrome hồ sơ Grok của app trên MÁY CHỦ (không qua Chrome máy cá nhân)."""
+    def _grok_job(self, args: dict) -> dict:
+        return self._media_job(args, "grok")
+
+    def _run_media(self, job: dict) -> dict:
+        """Chạy model trên TRÌNH DUYỆT MÁY CHỦ (Chrome hồ sơ của app) rồi ghi file vào dự án — không qua máy cá nhân."""
         from .llm.base import LLMError
-        from .llm.grok_imagine import generate_video
 
         self._grok_cancel.clear()
 
@@ -542,16 +618,54 @@ class TvcClaude:
 
         out: Path = job["out"]
         out.parent.mkdir(parents=True, exist_ok=True)
-        tmp = out.with_name(out.stem + ".part.mp4")  # không để file dở dang đúng tên clip (skill bỏ qua clip đã có)
+        tmp = out.with_name(out.stem + ".part" + out.suffix)  # không để file dở dang đúng tên (skill bỏ qua file đã có)
         log = lambda msg, *_a: None  # noqa: E731 — tiến trình hiện qua thẻ công cụ của Claude
+        channel = self.settings.get("browser_channel") or "chrome"
         try:
-            generate_video(job["prompt"], tmp, aspect=job["aspect"], duration=job["duration"],
-                           resolution=job["resolution"], channel=self.settings.get("browser_channel") or "chrome",
-                           show_browser=False, images=[job["image"]], log=log, check_cancel=check_cancel)
+            if job["kind"] == "grok":
+                from .llm.grok_imagine import generate_video
+
+                generate_video(job["prompt"], tmp, aspect=job["aspect"], duration=job["duration"],
+                               resolution=job["resolution"], channel=channel, show_browser=False,
+                               images=job["images"], log=log, check_cancel=check_cancel)
+            elif job["kind"] == "muse":
+                from .llm import video_engines as ve
+
+                opts = ve.normalize_options("muse_browser", {k: job[k] for k in ("aspect", "duration", "resolution")})
+                ve.generate("muse_browser", job["prompt"], tmp, options=opts, images=job["images"],
+                            settings=self.settings, show_browser=False, log=log, check_cancel=check_cancel,
+                            on_progress=None)
+            else:
+                from .llm import image_engines as ie
+
+                aspect, _n = ie.normalize(job["engine"], job["aspect"], 1)
+                datas = ie.generate(job["engine"], job["prompt"], aspect=aspect, count=1, quality="high",
+                                    images=job["images"], settings=self.settings, show_browser=False, log=log,
+                                    check_cancel=check_cancel)
+                if not datas:
+                    raise LLMError("Model không trả ảnh")
+                self._write_png(datas[0], tmp)
+            if not tmp.is_file() or tmp.stat().st_size < 1000:
+                raise LLMError("File tạo ra không hợp lệ")
             tmp.replace(out)
         finally:
             tmp.unlink(missing_ok=True)
         return {"ok": True, "file": str(out), "bytes": out.stat().st_size, "ran_on": "server"}
+
+    _grok_video = _run_media  # tên cũ (1.0.33)
+
+    @staticmethod
+    def _write_png(data: bytes, path: Path) -> None:
+        """Ảnh model trả (png / jpg / webp) → luôn ghi PNG (skill đọc 04_anh/codex/<clip>.png)."""
+        if data.startswith(b"\x89PNG"):
+            path.write_bytes(data)
+            return
+        import io
+
+        from PIL import Image
+
+        with Image.open(io.BytesIO(data)) as im:
+            im.save(path, "PNG")
 
     def _in_root(self, path: str) -> bool:
         if not path:
@@ -576,8 +690,12 @@ class TvcClaude:
             return bool(ADS_MCP_READ.match(name))
         if tool in self._always or tool in READ_TOOLS:
             return True
-        if tool == GROK_VIDEO:  # Grok trên máy chủ — ảnh vào + file ra đều phải trong thư mục gốc
-            return self._in_root(str(data.get("image") or "")) and self._in_root(str(data.get("out") or ""))
+        if tool in MEDIA_TOOLS:  # model trên trình duyệt máy chủ — ảnh vào + file ra đều phải trong thư mục gốc
+            refs = data.get("refs") if tool == IMAGE_GEN else [data.get("image")]
+            refs = refs if isinstance(refs, list) else [refs]
+            return (self._in_root(str(data.get("out") or ""))
+                    and all(self._in_root(str(r or "")) for r in refs if str(r or "").strip())
+                    and (tool == IMAGE_GEN or bool(str(data.get("image") or "").strip())))
         if "nnv" in tool.lower() and tool.rsplit("__", 1)[-1] in NNV_READ:  # NNV MCP chỉ đọc
             return True
         if tool in WRITE_TOOLS:
@@ -608,13 +726,28 @@ class TvcClaude:
             return "thao tác quảng cáo có ghi"
         return ""
 
+    def _blocked(self, tool: str) -> None:
+        self._add({"role": "system", "text": f"⛔ Đã chặn {tool}: chỉ dùng tài khoản / profile trình duyệt của app."})
+
+    async def _pre_tool(self, inp: dict, tool_use_id, ctx) -> dict:
+        """Hook PreToolUse: chạy cho MỌI công cụ, kể cả khi settings Claude của tài khoản Windows đã "allow" sẵn
+        (khi đó can_use_tool không được gọi) → chặn chắc chắn công cụ / Chrome ngoài app."""
+        inp = inp if isinstance(inp, dict) else {}
+        tool = str(inp.get("tool_name") or "")
+        reason = hard_block(tool, inp.get("tool_input") or {})
+        if not reason:
+            return {}
+        self._blocked(tool)
+        return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                       "permissionDecisionReason": reason}}
+
     async def _can_use(self, tool: str, data: dict, ctx):
         from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
-        if tool.startswith(REMOTE_CHROME):  # Chrome của máy khác (máy cá nhân) → không bao giờ cho, kể cả chế độ tự động
-            return PermissionResultDeny(message="Claude in Chrome bị tắt trên app: nó có thể chạy trên máy cá nhân khác, "
-                                                "file tải lên / tải về sẽ sai máy. Tạo clip Grok bằng "
-                                                f"{GROK_VIDEO} (chạy trên máy chủ).", interrupt=False)
+        reason = hard_block(tool, data)  # công cụ / Chrome ngoài app, CLI model khác → không bao giờ cho
+        if reason:
+            self._blocked(tool)
+            return PermissionResultDeny(message=reason, interrupt=False)
         if tool == "AskUserQuestion" and self._auto_on():
             if self._auto().get("asked", 0) >= 1:  # tự động: chỉ hỏi bạn 1 lần đầu, sau đó Claude tự chọn
                 qs = [str(q.get("question") or "") for q in (data or {}).get("questions") or [] if isinstance(q, dict)]
@@ -744,24 +877,48 @@ class TvcClaude:
             self._project_changed()
             return text(out)
 
-        @tool("grok_video", "Tạo 1 clip nói bằng Grok Imagine trên MÁY CHỦ (Chrome hồ sơ Grok của app) từ 1 ảnh cảnh + prompt, "
-              "ghi mp4 thẳng vào out. image / out = đường dẫn trong thư mục dự án. duration 6s|10s|15s (mặc định 10s), "
-              "resolution 480p|720p|1080p (mặc định 720p), aspect mặc định 9:16. Mất vài phút; gọi tuần tự từng clip.",
-              {"type": "object", "properties": {
-                  "image": {"type": "string"}, "prompt": {"type": "string"}, "out": {"type": "string"},
-                  "duration": {"type": "string", "enum": ["6s", "10s", "15s"]},
-                  "resolution": {"type": "string", "enum": ["480p", "720p", "1080p"]},
-                  "aspect": {"type": "string", "enum": ["9:16", "16:9", "1:1", "2:3", "3:2"]}},
-               "required": ["image", "prompt", "out"]})
-        async def grok_video(args):
+        clip_schema = {"type": "object", "properties": {
+            "image": {"type": "string"}, "prompt": {"type": "string"}, "out": {"type": "string"},
+            "duration": {"type": "string", "enum": ["5s", "6s", "10s", "15s"]},
+            "resolution": {"type": "string", "enum": ["480p", "720p", "1080p"]},
+            "aspect": {"type": "string", "enum": ["9:16", "16:9", "1:1", "2:3", "3:2"]}},
+            "required": ["image", "prompt", "out"]}
+
+        async def run(args, kind):
             try:
-                job = self._grok_job(dict(args))  # kiểm đường dẫn ở luồng phiên (thư mục gốc theo tài khoản)
-                out = await asyncio.get_running_loop().run_in_executor(None, lambda: self._grok_video(job))
+                job = self._media_job(dict(args), kind)  # kiểm đường dẫn ở luồng phiên (thư mục gốc theo tài khoản)
+                out = await asyncio.get_running_loop().run_in_executor(None, lambda: self._run_media(job))
             except Exception as exc:  # noqa: BLE001
                 return text({"error": str(exc)}, True)
             return text(out)
 
-        tools = [grok_video]
+        @tool("grok_video", "Tạo 1 clip nói bằng Grok Imagine trên TRÌNH DUYỆT MÁY CHỦ (Chrome hồ sơ Grok của app) từ 1 ảnh "
+              "cảnh + prompt, ghi mp4 thẳng vào out. image / out = đường dẫn trong thư mục dự án. duration 6s|10s|15s "
+              "(mặc định 10s), resolution mặc định 720p, aspect mặc định 9:16. Mất vài phút; gọi tuần tự từng clip.",
+              clip_schema)
+        async def grok_video(args):
+            return await run(args, "grok")
+
+        @tool("muse_video", "Tạo 1 clip nói bằng Muse (muse.ai) trên TRÌNH DUYỆT MÁY CHỦ (Chrome hồ sơ Muse của app) từ 1 ảnh "
+              "cảnh + prompt (image-to-video, tự nói đúng lời thoại), ghi mp4 vào out. duration 5s|10s (mặc định 10s), "
+              "aspect mặc định 9:16. Mất vài phút; gọi tuần tự từng clip.", clip_schema)
+        async def muse_video(args):
+            return await run(args, "muse")
+
+        @tool("image_gen", "Tạo 1 ảnh cảnh trên TRÌNH DUYỆT MÁY CHỦ (mặc định ChatGPT, tài khoản đã đăng nhập trong app) "
+              "từ prompt + tối đa 4 ảnh tham chiếu (refs: ảnh người mẫu, ảnh sản phẩm), ghi PNG vào out. "
+              "aspect mặc định 2:3 (dọc). engine: chatgpt_browser (mặc định) | gemini_browser | grok_browser | "
+              "muse_browser | dola_browser. Mất 1–2 phút / ảnh; gọi tuần tự.",
+              {"type": "object", "properties": {
+                  "prompt": {"type": "string"}, "out": {"type": "string"},
+                  "refs": {"type": "array", "items": {"type": "string"}},
+                  "aspect": {"type": "string", "enum": ["2:3", "9:16", "1:1", "3:2", "16:9", "4:5", "3:4"]},
+                  "engine": {"type": "string", "enum": list(IMAGE_ENGINES)}},
+               "required": ["prompt", "out"]})
+        async def image_gen(args):
+            return await run(args, "image")
+
+        tools = [grok_video, muse_video, image_gen]
         if fb is not None:
             tools += [fb_pages, fb_create_post, fb_publish]
         ads = self.ads
@@ -812,7 +969,7 @@ class TvcClaude:
 
     # ------------------------------------------------------------------ luồng phiên Claude Code
     def _options(self):
-        from claude_agent_sdk import ClaudeAgentOptions
+        from claude_agent_sdk import ClaudeAgentOptions, HookMatcher
 
         from .setup_tools import remotion_dir
 
@@ -831,7 +988,9 @@ class TvcClaude:
             resume=(self._chat or {}).get("session_id") or None, model=model,
             system_prompt={"type": "preset", "preset": "claude_code", "append": APPEND.format(root=root)},
             # KHÔNG --chrome: Claude in Chrome nối vào Chrome của máy bất kỳ (máy cá nhân) → dùng grok_video trên máy chủ
-            disallowed_tools=[REMOTE_CHROME.rstrip("_")], stderr=lambda line: None,  # "mcp__<server>" = cả server
+            # + mọi công cụ trình duyệt / máy tính ngoài app ("mcp__<server>" = cả server); hook chặn nốt phần còn lại
+            disallowed_tools=list(FOREIGN_SERVERS), stderr=lambda line: None,
+            hooks={"PreToolUse": [HookMatcher(matcher=None, hooks=[self._pre_tool])]},
             max_buffer_size=MAX_BUFFER)  # ảnh lớn (base64) có thể > 1 MB mặc định
 
     def _thread_main(self, ready: threading.Event) -> None:

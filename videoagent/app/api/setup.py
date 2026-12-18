@@ -53,6 +53,12 @@ class SetupApi:
         return res
 
     def setup_login(self, key: str) -> dict:
+        from .. import osutil
+
+        if osutil.in_web() and str(key or "") == "claude":  # 🌐 Terminal đăng nhập mở trên máy chủ — Web không thấy
+            from .system import CLI_WEB_LOGIN
+
+            return {"ok": False, "error": CLI_WEB_LOGIN}
         return self._setup_call("login", self._setup().login, str(key or ""))
 
     def setup_report(self) -> dict:

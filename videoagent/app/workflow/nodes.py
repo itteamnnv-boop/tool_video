@@ -811,6 +811,7 @@ def meta() -> dict:
 
     types = {k: {**s, "fields": api_mode.fields(s["fields"])} for k, s in NODE_TYPES.items()}  # 🔑 ẩn model API
     types["heygen_video"]["fields"] = heygen_api.fill_fields(types["heygen_video"]["fields"])  # avatar / giọng đã tải
+    types["heygen_video"]["hidden"] = not api_mode.enabled()  # 🔑 HeyGen chỉ chạy bằng API key (đã bỏ) → ẩn khỏi bảng block
     return {"types": types, "groups": GROUPS,
             "video_engines": {k: {**{f: v[f] for f in ("name", "durations", "resolutions", "aspects", "max_images", "note")},
                                   "video_input": bool(v.get("video_input"))} for k, v in api_mode.engines(VIDEO_ENGINES).items()},
@@ -2560,8 +2561,8 @@ def _heygen_video(ctx, cfg, text_in: str, images: list[Path]) -> str:
     from ..pipeline.ai_video import finalize
 
     if not api_mode.enabled(ctx.settings):
-        raise ValueError("Video HeyGen chạy bằng API key — bật “Dùng model qua API key” ở Cài đặt → Model AI và nhập "
-                         "HeyGen API key ở Cài đặt → API key")
+        raise ValueError("Khối Video HeyGen đã ngừng: HeyGen chỉ chạy bằng API key, app nay chỉ dùng model trình duyệt "
+                         "— xoá khối này hoặc thay bằng khối tạo video (Grok / Muse / Gemini trên trình duyệt)")
     script = heygen_script(cfg, text_in)
     if not script:
         raise ValueError("Video HeyGen chưa có lời thoại — nhập ô Lời thoại hoặc nối khối chữ vào")

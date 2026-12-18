@@ -368,13 +368,15 @@ def cdp_mode() -> bool:
 # Chrome thật (CDP): chỉ các cờ cần cho tự động hoá ổn định — không cờ thử nghiệm / tắt tiện ích / keychain giả của
 # Playwright, không headless, cửa sổ kích thước thật (không giả lập viewport). CDP vẫn qua đường ống nội bộ (pipe),
 # không mở cổng mạng.
+REMOTE_PORT_ARG = "--remote-debugging-port=0"
 REAL_CHROME_ARGS = ("--no-first-run", "--no-default-browser-check", "--disable-background-timer-throttling",
                     "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
                     "--disable-blink-features=AutomationControlled", "--window-size=1280,1043")
 
 
 def _launch_real_chrome(pw, channel: str, folder: Path, offscreen: bool):
-    args = [f"--user-data-dir={folder}", "--remote-debugging-pipe", *REAL_CHROME_ARGS]
+    # + cổng gỡ lỗi NỘI BỘ (127.0.0.1, Chrome tự chọn cổng) cho 🖥 Màn hình từ xa trên Giao diện Web (app/remote_view.py)
+    args = [f"--user-data-dir={folder}", "--remote-debugging-pipe", REMOTE_PORT_ARG, *REAL_CHROME_ARGS]
     if offscreen:
         args.append(OFFSCREEN_ARG)
     args.append("about:blank")
@@ -413,12 +415,13 @@ def _launch(pw, channel: str, *, visible: bool, offscreen: bool = False, profile
             _ensure_taskbar_watch()
         return ctx
     chrome_pool.stop(folder)  # cửa sổ đăng nhập / chế độ khác: không để 2 Chrome giữ cùng 1 profile
+    (folder / "DevToolsActivePort").unlink(missing_ok=True)  # cổng cũ → Màn hình từ xa không nối nhầm
     if real:
         ctx = _launch_real_chrome(pw, channel, folder, offscreen)
         if offscreen:
             _track_offscreen(ctx)
         return ctx
-    args = ["--disable-blink-features=AutomationControlled"]
+    args = ["--disable-blink-features=AutomationControlled", REMOTE_PORT_ARG]
     if offscreen:
         args.append(OFFSCREEN_ARG)
     kwargs = dict(
@@ -713,7 +716,7 @@ def _safe_complete(complete, text: str) -> bool:
         return False
 
 
-def open_login_window(site: str, channel: str = "chrome", timeout_s: int = 900, url: str = "") -> None:
+def open_login_window(site: str, channel: str = "chrome", timeout_s: int = 900, url: str = "", on_open=None) -> None:
     """Mở trang ở chế độ có giao diện để người dùng đăng nhập; trả về khi người dùng đóng cửa sổ.
     Profile lấy theo task_context (profile chỉ định) hoặc profile rảnh đầu tiên được gán cho site."""
     target = SITES.get(site)
@@ -723,6 +726,8 @@ def open_login_window(site: str, channel: str = "chrome", timeout_s: int = 900, 
         ctx = _launch(pw, channel, visible=True, profile=prof, always_visible=True)  # đăng nhập: luôn hiện
         try:
             page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            if on_open is not None:  # 🖥 Giao diện Web: Màn hình từ xa nối vào Chrome này (app/remote_view.py)
+                on_open(prof["dir"] if prof else profile_dir(DEFAULT_ID))
             page.goto(url or target.url, wait_until="domcontentloaded")
             try:
                 page.wait_for_event("close", timeout=timeout_s * 1000)

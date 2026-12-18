@@ -25,6 +25,25 @@ class TvcError(RuntimeError):
     pass
 
 
+def _install_bat(name: str, server_root: str) -> str:
+    """CAI_DRAFT.bat: chép draft vào %LOCALAPPDATA%\\CapCut\\…\\com.lveditor.draft và thay đường dẫn máy chủ bằng của máy này."""
+    old = server_root.rstrip("\\/")
+    ps = ("$old='" + old.replace("'", "''") + "';"
+          "$new=Join-Path $env:LOCALAPPDATA 'CapCut\\User Data\\Projects\\com.lveditor.draft';"
+          "foreach($f in 'draft_content.json','draft_info.json','draft_meta_info.json'){"
+          "$p=Join-Path $new ('" + name.replace("'", "''") + "\\'+$f);"
+          "if(Test-Path -LiteralPath $p){$t=[IO.File]::ReadAllText($p);"
+          "$t=$t.Replace($old.Replace('\\','\\\\'),$new.Replace('\\','\\\\')).Replace($old,$new)"
+          ".Replace($old.Replace('\\','/'),$new.Replace('\\','/'));"
+          "[IO.File]::WriteAllText($p,$t,(New-Object Text.UTF8Encoding $false))}}")
+    return ("@echo off\r\nchcp 65001 >nul\r\n"
+            "set \"DEST=%LOCALAPPDATA%\\CapCut\\User Data\\Projects\\com.lveditor.draft\"\r\n"
+            "if not exist \"%DEST%\" mkdir \"%DEST%\"\r\n"
+            f"xcopy /E /I /Y /Q \"%~dp0{name}\" \"%DEST%\\{name}\" >nul\r\n"
+            f"powershell -NoProfile -ExecutionPolicy Bypass -Command \"{ps}\"\r\n"
+            f"echo Da cai draft \"{name}\" vao CapCut. Mo CapCut de xem.\r\npause\r\n")
+
+
 class TvcAssistant:
     def __init__(self, settings) -> None:
         self.settings = settings
@@ -217,6 +236,36 @@ class TvcAssistant:
         base = os.environ.get("CAPCUT_DRAFT_DIR") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "CapCut" / "User Data"
                                                        / "Projects" / "com.lveditor.draft")
         return Path(base) / name if name else None
+
+    # ------------------------------------------------------------------ 🌐 Giao diện Web: tải draft CapCut về máy người dùng
+    def draft_zip(self, name: str) -> Path:
+        """Nén draft CapCut của dự án (đã chứa media trong assets/) + CAI_DRAFT.bat → <dự án>/_tai_ve/<draft>.zip.
+        Draft ghi đường dẫn tuyệt đối của máy chủ → .bat chép vào thư mục CapCut của máy người dùng và sửa đường dẫn."""
+        import zipfile
+
+        info = self.get(name)
+        draft = Path(info.get("draft_dir") or "")
+        if not info.get("draft_dir") or not draft.is_dir():
+            raise TvcError("Dự án chưa có draft CapCut")
+        out = Path(info["path"]) / "_tai_ve" / f"{draft.name}.zip"
+        newest = max((f.stat().st_mtime for f in draft.rglob("*") if f.is_file()), default=0)
+        if out.is_file() and out.stat().st_mtime >= newest:
+            return out  # đã nén, draft chưa đổi
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix(".part")
+        packed = (".mp4", ".mov", ".png", ".jpg", ".jpeg", ".webp", ".wav", ".mp3", ".m4a", ".aac", ".gif")
+        with zipfile.ZipFile(tmp, "w") as z:
+            for f in sorted(draft.rglob("*")):
+                if f.is_file() and not f.name.endswith(".bak"):
+                    z.write(f, f"{draft.name}/{f.relative_to(draft).as_posix()}",
+                            zipfile.ZIP_STORED if f.suffix.lower() in packed else zipfile.ZIP_DEFLATED)
+            z.writestr("CAI_DRAFT.bat", _install_bat(draft.name, str(draft.parent)).encode("utf-8"))
+            z.writestr("HUONG_DAN.txt", (
+                "1. Giải nén tệp .zip này.\r\n"
+                "2. Đóng CapCut, chạy CAI_DRAFT.bat (chép draft vào CapCut của máy bạn và sửa đường dẫn media).\r\n"
+                f"3. Mở CapCut → thấy dự án \"{draft.name}\".\r\n").encode("utf-8-sig"))
+        tmp.replace(out)
+        return out
 
     # ------------------------------------------------------------------ 🌐 ảnh sản phẩm từ link web
     def web_images(self, url: str) -> dict:

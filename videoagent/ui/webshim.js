@@ -31,6 +31,8 @@
     if (body.pick && files === undefined) return rpc(name, args, await pickFiles(body.pick));
     if (body.note) setTimeout(() => say(body.note, 'warn'), 0);
     if (body.files && body.files.length) setTimeout(() => takeFiles(body.files), 0);
+    // 🖥 lệnh mở Chrome trên máy chủ (🔑 Đăng nhập model…) → xem & điều khiển ngay trên web
+    if (body.result && body.result.rview) setTimeout(() => remoteView(body.result.rview), 0);
     return body.result;
   }
 
@@ -269,6 +271,7 @@
     if (!u) return;
     window.__VA_USER = u;
     fbButton(u);
+    rvButton(u);
     const allowed = new Set(u.views || []);
     // màn ngoài quyền: ẩn khỏi thanh bên / thanh trên (máy chủ vẫn chặn lệnh của màn đó)
     document.querySelectorAll('.sb-item[data-view]').forEach(el => el.classList.toggle('hidden', !allowed.has(el.dataset.view)));
@@ -404,6 +407,207 @@ Lượt tạo hôm nay: ${u.today}${u.limits.daily ? `/${u.limits.daily}` : ''}`
     dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
     const me = await call('fbme_state');
     if (me) draw(me); else close();
+  }
+
+  /* ---------------------------------------------------------------- 🖥 Màn hình từ xa (Chrome của máy chủ, chỉ Quản trị) */
+  function rvButton(u) {
+    let b = document.getElementById('webRv');
+    if (!u || !u.admin) { if (b) b.remove(); return; }
+    if (b) return;
+    const top = document.querySelector('.topbar');
+    if (!top) return;
+    b = document.createElement('button');
+    b.id = 'webRv';
+    b.type = 'button';
+    b.className = 'web-fb';
+    b.title = 'Tình trạng máy chủ: đăng nhập profile model, Claude, ổ đĩa, tác vụ, Chrome đang mở (xem & điều khiển)';
+    b.textContent = '🖥 Máy chủ';
+    b.onclick = () => srvPanel();
+    top.insertBefore(b, document.getElementById('webFb') || document.getElementById('webWho') || null);
+  }
+
+  const SRV_STATE = { ok: ['✅', 'Đã đăng nhập'], login: ['⚠️', 'Chưa đăng nhập'], unknown: ['❔', 'Chưa rõ'],
+    error: ['❌', 'Lỗi kiểm tra'], busy: ['⏳', 'Đang bận'], '': ['·', 'Chưa kiểm tra'] };
+  const ago = ts => {
+    if (!ts) return '';
+    const m = Math.round((Date.now() / 1000 - ts) / 60);
+    return m < 1 ? 'vừa xong' : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.round(m / 60)} giờ trước` : `${Math.round(m / 1440)} ngày trước`;
+  };
+  const dur = s => (s < 3600 ? `${Math.round(s / 60)} phút` : s < 86400 ? `${Math.round(s / 3600)} giờ` : `${Math.round(s / 86400)} ngày`);
+  const fail = err => ({ ok: false, error: String((err && err.message) || err) });
+
+  /** 🖥 Tình trạng máy chủ (Quản trị): profile model + đăng nhập, Claude CLI, ổ đĩa, tác vụ, Chrome đang mở. */
+  async function srvPanel() {
+    if (document.querySelector('.web-srv')) return;
+    const dlg = document.createElement('div');
+    dlg.className = 'space-modal web-srv';
+    dlg.innerHTML = '<div class="space-box">⏳ Đang đọc tình trạng máy chủ…</div>';
+    document.body.appendChild(dlg);
+    const onStatus = () => draw();
+    const close = () => { document.removeEventListener('va-srv-status', onStatus); dlg.remove(); };
+    dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+    document.addEventListener('va-srv-status', onStatus);
+
+    async function draw() {
+      const r = await rpc('srv_status', []).catch(fail);
+      if (!r || r.ok === false) { say((r && r.error) || 'Lỗi', 'error'); close(); return; }
+      const s = r.status;
+      const disks = (s.disks || []).map(d => `<span class="${d.low ? 'web-srv-bad' : ''}">${escH(d.drive)} còn ${d.free_gb}/${d.total_gb} GB${d.low ? ' ⚠️' : ''}</span>`).join(' · ');
+      const prof = (s.profiles || []).map(p => `<div class="web-rvrow"><span><b>${escH(p.name)}</b>
+          <small class="muted">${escH(p.busy ? `Đang chạy: ${p.busy}` : 'Rảnh')}</small>
+          <span class="web-srv-sites">${(p.sites || []).map(x => {
+            const [ic, txt] = SRV_STATE[x.state] || SRV_STATE.unknown;
+            return `<span class="web-srv-site ${escH(x.state || 'none')}" title="${escH(`${txt}${x.at ? ` · ${ago(x.at)}` : ''}${x.note ? ` · ${x.note}` : ''}`)}">${ic} ${escH(x.label)}${x.state === 'login' || x.state === 'unknown'
+              ? ` <button class="btn primary sm" type="button" data-srv-login="${escH(x.site)}" data-pid="${escH(p.id)}">🔑 Đăng nhập</button>` : ''}</span>`;
+          }).join('') || '<small class="muted">chưa gán model</small>'}</span></span>
+          <button class="btn ghost sm" type="button" data-srv-check="${escH(p.id)}" ${p.busy ? 'disabled' : ''}>Kiểm tra</button></div>`).join('');
+      const chromes = (s.chromes || []).map(c => `<div class="web-rvrow"><span><b>${escH(c.name)}</b>
+          <small class="muted">${escH(c.busy ? `Đang chạy: ${c.busy}` : 'Đang rảnh')}${(c.sites || []).length ? ` · ${escH(c.sites.join(', '))}` : ''}</small></span>
+          <button class="btn primary sm" type="button" data-rv="${escH(c.id)}">Xem</button></div>`).join('');
+      dlg.innerHTML = `<div class="space-box web-srvbox"><h3>🖥 Máy chủ <small class="muted">v${escH(s.version)} · chạy ${dur(s.uptime_s)}</small></h3>
+        <div class="web-srvgrid">
+          <span>🌐 Web</span><span>${s.web.sessions} phiên đăng nhập${s.ngrok.url ? ` · ngrok ${escH(s.ngrok.url)}` : ''}</span>
+          <span>⚙️ Tác vụ</span><span>${s.tasks.running} đang chạy · ${s.tasks.queued} đang chờ</span>
+          <span>🧠 Claude CLI</span><span class="${s.claude.logged_in ? '' : 'web-srv-bad'}">${s.claude.logged_in ? '✅ đã đăng nhập' : '⚠️ chưa đăng nhập — Quản trị đăng nhập 1 lần trên máy chủ (Remote Desktop → Cài đặt → 🖥 Máy chủ)'}</span>
+          <span>💽 Ổ đĩa</span><span>${disks || '—'}</span>
+          <span>🔁 Tự chạy</span><span>${s.autostart ? '✅ khi đăng nhập Windows' : '⚠️ chưa bật (Cài đặt → 🖥 Máy chủ trên máy chủ)'}${s.check_min ? ` · kiểm tra đăng nhập mỗi ${s.check_min} phút` : ''}</span>
+        </div>
+        <h4>Profile model <small class="muted">— kiểm tra chỉ mở trang, không gửi prompt (không tốn lượt)</small></h4>
+        ${prof || '<p class="muted">Chưa có profile — Cài đặt → Profile trình duyệt.</p>'}
+        <h4>Chrome đang mở <small class="muted">— xem & điều khiển khi trang đòi xác minh</small></h4>
+        ${chromes || '<p class="muted">Không có Chrome nào đang mở.</p>'}
+        <footer><button class="btn ghost sm" type="button" data-srv-all>Kiểm tra tất cả</button>
+          <button class="btn ghost sm" type="button" data-srv-reload>↻</button>
+          <button class="btn ghost sm" type="button" data-rv-close>Đóng</button></footer></div>`;
+      dlg.querySelector('[data-rv-close]').onclick = close;
+      dlg.querySelector('[data-srv-reload]').onclick = () => draw();
+      const check = async id => {
+        const res = await rpc('srv_check', [id]).catch(fail);
+        say(res && res.ok !== false ? '⏳ Đang kiểm tra đăng nhập (mở Chrome của profile trên máy chủ)…' : (res && res.error) || 'Lỗi',
+          res && res.ok !== false ? 'info' : 'error');
+      };
+      dlg.querySelector('[data-srv-all]').onclick = () => check('');
+      dlg.querySelectorAll('[data-srv-check]').forEach(b => { b.onclick = () => check(b.dataset.srvCheck); });
+      dlg.querySelectorAll('[data-srv-login]').forEach(b => {
+        b.onclick = async () => {
+          const res = await rpc('browser_login', [`${b.dataset.srvLogin}_browser`, b.dataset.pid]).catch(fail);
+          if (!res || res.ok === false) say((res && res.error) || 'Lỗi', 'error');  // ok → rpc() tự mở Màn hình từ xa
+        };
+      });
+      dlg.querySelectorAll('[data-rv]').forEach(b => {
+        b.onclick = async () => {
+          const res = await rpc('rview_open', [b.dataset.rv]).catch(fail);
+          if (!res || res.ok === false) say((res && res.error) || 'Lỗi', 'error');  // ok → rpc() tự mở Màn hình từ xa
+        };
+      });
+    }
+    draw();
+  }
+
+  const RV_KEYS = new Set(['Enter', 'Backspace', 'Tab', 'Escape', 'Delete', 'ArrowLeft', 'ArrowUp', 'ArrowRight',
+    'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+  function remoteView(id) {
+    if (document.querySelector(`[data-rview="${id}"]`)) return;
+    const dlg = document.createElement('div');
+    dlg.className = 'space-modal web-rv';
+    dlg.dataset.rview = id;
+    dlg.innerHTML = `<div class="web-rvbox" role="dialog" aria-modal="true">
+      <header><b data-rv-title>🖥 Màn hình từ xa</b><select data-rv-tabs title="Tab đang xem"></select>
+        <span class="cv-sp" style="flex:1"></span>
+        <button class="btn ghost sm" type="button" data-rv-nav="back" title="Lùi trang">←</button>
+        <button class="btn ghost sm" type="button" data-rv-nav="reload" title="Tải lại trang">↻</button>
+        <button class="btn primary sm" type="button" data-rv-done hidden>✓ Xong — lưu đăng nhập</button>
+        <button class="btn ghost sm" type="button" data-rv-x>Đóng</button></header>
+      <div class="web-rvscreen" tabindex="0"><img alt="" draggable="false"><p class="web-rvmsg">⏳ Đang mở Chrome trên máy chủ…</p></div>
+      <small class="muted">Bấm vào ảnh rồi gõ / dán (Ctrl+V) như bình thường — thao tác chạy trên Chrome của máy chủ.
+        Mật khẩu bạn gõ đi thẳng vào trang đăng nhập, app không lưu.</small></div>`;
+    document.body.appendChild(dlg);
+    const scr = dlg.querySelector('.web-rvscreen');
+    const img = scr.querySelector('img');
+    const msg = scr.querySelector('.web-rvmsg');
+    const tabs = dlg.querySelector('[data-rv-tabs]');
+    let seq = 0, alive = true, queue = [], timer = null, kind = '';
+    const flush = () => {
+      timer = null;
+      if (!queue.length || !alive) return;
+      const evs = queue; queue = [];
+      rpc('rview_input', [id, evs]).catch(() => {});
+    };
+    const send = ev => { queue.push(ev); if (!timer) timer = setTimeout(flush, 60); };
+    const stop = async done => {
+      if (!alive) return;
+      alive = false;
+      flush();
+      await rpc('rview_close', [id, !!done]).catch(() => {});
+      dlg.remove();
+      if (done) say('Đã lưu phiên đăng nhập trên máy chủ', 'ok');
+    };
+    dlg.querySelector('[data-rv-x]').onclick = () => stop(false);
+    dlg.querySelector('[data-rv-done]').onclick = () => stop(true);
+    dlg.querySelectorAll('[data-rv-nav]').forEach(b => { b.onclick = () => send({ t: 'nav', what: b.dataset.rvNav }); });
+    tabs.onchange = () => send({ t: 'tab', id: tabs.value });
+    const pos = e => {
+      const r = img.getBoundingClientRect();
+      return { x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)) };
+    };
+    const mods = e => ({ ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey });
+    let down = false, lastMove = 0;
+    img.addEventListener('pointerdown', e => {
+      e.preventDefault(); scr.focus(); down = true;
+      img.setPointerCapture(e.pointerId);
+      send({ t: 'down', ...pos(e), ...mods(e), n: e.detail || 1 });
+    });
+    img.addEventListener('pointerup', e => { if (!down) return; down = false; send({ t: 'up', ...pos(e), ...mods(e), n: e.detail || 1 }); });
+    img.addEventListener('pointermove', e => {
+      const now = Date.now();
+      if (now - lastMove < (down ? 40 : 150)) return;
+      lastMove = now;
+      send({ t: 'move', ...pos(e) });
+    });
+    img.addEventListener('wheel', e => { e.preventDefault(); send({ t: 'wheel', ...pos(e), dx: e.deltaX, dy: e.deltaY }); }, { passive: false });
+    scr.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return;  // dán: sự kiện paste gửi chữ
+      if (RV_KEYS.has(e.key)) { e.preventDefault(); send({ t: 'key', key: e.key, ...mods(e) }); return; }
+      if (e.key.length === 1) {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) send({ t: 'key', key: e.key, ctrl: true, shift: e.shiftKey });
+        else send({ t: 'text', text: e.key });
+      }
+    });
+    scr.addEventListener('paste', e => {
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if (text) { e.preventDefault(); send({ t: 'text', text }); }
+    });
+    const poll = async () => {
+      if (!alive) return;
+      let r = null;
+      try { r = await rpc('rview_frame', [id, seq]); } catch (err) { r = { ok: false, error: String(err.message || err) }; }
+      if (!alive) return;
+      const v = r && r.view;
+      if (!r || r.ok === false || !v) {
+        msg.textContent = `⚠ ${(r && r.error) || 'Mất kết nối màn hình từ xa'}`;
+        msg.hidden = false;
+        alive = false;
+        return;
+      }
+      if (v.kind !== kind) {
+        kind = v.kind;
+        dlg.querySelector('[data-rv-done]').hidden = kind !== 'login';
+        dlg.querySelector('[data-rv-title]').textContent = `🖥 ${v.title || 'Màn hình từ xa'}`;
+      }
+      if (v.jpeg) { img.src = `data:image/jpeg;base64,${v.jpeg}`; seq = v.seq; msg.hidden = true; }
+      const opts = (v.tabs || []).map(t => `<option value="${escH(t.id)}" ${t.active ? 'selected' : ''}>${escH((t.title || t.url || 'Tab').slice(0, 60))}</option>`).join('');
+      if (tabs.dataset.sig !== opts) { tabs.innerHTML = opts; tabs.dataset.sig = opts; tabs.hidden = (v.tabs || []).length < 2; }
+      if (v.status === 'closed') {
+        msg.textContent = v.error ? `⚠ ${v.error}` : (kind === 'login' ? '✓ Cửa sổ đăng nhập đã đóng — phiên đã lưu trên máy chủ' : 'Đã ngắt màn hình từ xa');
+        msg.hidden = false;
+        alive = false;
+        return;
+      }
+      setTimeout(poll, v.jpeg ? 150 : 300);
+    };
+    poll();
+    setTimeout(() => scr.focus(), 50);
   }
 
   const meReady = loadMe();

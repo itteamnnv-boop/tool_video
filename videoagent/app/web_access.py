@@ -49,7 +49,7 @@ BLOCKED = {
     "pick_output_dir", "pick_music_dir", "tvc_pick_root", "save_srt", "open_url",
     "mcp_server_add_claude", "mcp_server_copy",
 }
-BLOCKED_PREFIX = ("web_access_", "users_", "ngrok_")  # truy cập / người dùng / ngrok: chỉ trong cửa sổ app
+BLOCKED_PREFIX = ("web_access_", "ngrok_", "srvsetup_")  # truy cập web / ngrok / cài máy chủ: chỉ trong cửa sổ app (tắt nhầm = mất truy cập)
 BLOCK_MSG = "Chức năng này chỉ dùng được trong cửa sổ app trên máy chủ"
 OPEN_NOTE = "Mở thư mục / tệp chỉ làm được trên máy chạy app"
 # lệnh khởi động chỉ dành Quản trị mà app gọi khi mở → tài khoản thường: bỏ qua êm (không báo từ chối)

@@ -58,6 +58,10 @@ def normalize(engine: str, aspect: str, count: int) -> tuple[str, int]:
 
 def generate(engine: str, prompt: str, *, aspect: str, count: int, quality: str, images: list[Path], settings,
              show_browser: bool, log, check_cancel) -> list[bytes]:
+    from .. import api_mode
+
+    if api_mode.is_api(engine):  # 🔑 đã bỏ model API key → chạy bản trình duyệt cùng hãng trên máy chủ
+        engine = api_mode.browser_equiv(engine)
     browser = dict(aspect=aspect, count=count, images=images, channel=settings.get("browser_channel"),
                    show_browser=show_browser, log=log, check_cancel=check_cancel)
     if engine == "openai_api":

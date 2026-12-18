@@ -649,7 +649,7 @@ function initFacebook() {
   refreshFacebook();
 }
 
-/** Kết nối Facebook (token, App Meta) — chỉ có ở màn hình Cài đặt → API & kết nối. */
+/** Kết nối Facebook (token, App Meta) — chỉ có ở màn hình Cài đặt → Facebook · Meta. */
 function bindFbSettings() {
   $('#fbSaveApp').onclick = () => fbAction($('#fbSaveApp'), 'Đang kiểm tra…', 'fb_save_app',
     [$('#fbAppId').value, $('#fbAppSecret').value, $('#fbVersion').value], 'Đã kết nối App Meta');
@@ -685,7 +685,7 @@ async function fbAction(btn, busyText, method, args, okText) {
 
 function renderFacebook(fb) {
   state.fb = fb;
-  if ($('#fbAppId')) {  // các ô này chỉ có trong Cài đặt → API & kết nối
+  if ($('#fbAppId')) {  // các ô này chỉ có trong Cài đặt → Facebook · Meta
     $('#fbAppId').value = fb.app_id || '';
     $('#fbVersion').value = fb.graph_version || 'v21.0';
     $('#fbAppSecret').placeholder = fb.has_secret ? '•••••••• (đã lưu — để trống để giữ nguyên)' : 'App Secret';
@@ -728,7 +728,7 @@ function renderFbPages() {
   const fans = p => (p.fan_count != null ? Number(p.fan_count).toLocaleString('vi-VN') : '—');
   $('#fbPages').innerHTML = !pages.length
     ? `<div class="empty">${fb.logged_in ? 'Không có Fanpage nào — kiểm tra quyền pages_show_list và các page đã chọn khi tạo token.'
-      : 'Nhập User Access Token ở Cài đặt → API & kết nối để tải các Fanpage bạn quản lý.'}</div>`
+      : 'Nhập User Access Token ở Cài đặt → Facebook · Meta để tải các Fanpage bạn quản lý.'}</div>`
     : !list.length ? '<div class="empty">Không có Fanpage nào khớp bộ lọc.</div>'
     : list.map(p => `
     <div class="fb-page ${p.connected ? 'on' : ''}" data-id="${esc(p.id)}">
@@ -1943,7 +1943,13 @@ async function initWindowFrame() {
   const toggleMax = async () => setMax((await api('win_toggle_maximize')).maximized);
   $('#winMin').onclick = () => api('win_minimize');
   $('#winMax').onclick = toggleMax;
-  $('#winClose').onclick = () => api('win_close');
+  $('#winClose').onclick = () => {  // 🖥 Chế độ Máy chủ: ✕ chỉ thu nhỏ (tắt hẳn = Cài đặt → 🖥 Máy chủ → ⏻ Tắt máy chủ)
+    if (state.boot && state.boot.settings && state.boot.settings.server_mode !== false) {
+      api('win_minimize');
+      return toast('Máy chủ vẫn chạy cho Giao diện Web. Tắt hẳn: Cài đặt → 🖥 Máy chủ → ⏻ Tắt máy chủ', 'info');
+    }
+    api('win_close');
+  };
   $$('.pywebview-drag-region').forEach(el => {
     el.addEventListener('dblclick', toggleMax);
     // đang phóng to thì không kéo dời (chặn trước bộ kéo của pywebview gắn ở body)
@@ -2009,7 +2015,12 @@ function renderLicense(lic) {
 async function licenseLogin() {
   toast('Đang mở trình duyệt để đăng nhập ITNNV…');
   const res = await api('license_login');
-  if (res.ok) { renderLicense(res.license); toast('Đăng nhập thành công', 'ok'); }
+  if (res.ok && res.open) {  // 🌐 Giao diện Web: đăng nhập ở tab mới, máy chủ tự nhận kết quả (sự kiện license)
+    const w = window.open(res.open, '_blank');  // (không dùng 'noopener': khi đó window.open luôn trả null)
+    if (w) w.opener = null;
+    if (!w) toast('Trình duyệt chặn cửa sổ mới — cho phép popup rồi bấm lại', 'warn');
+    else toast('Đăng nhập ITNNV ở tab vừa mở — xong quay lại đây, app tự cập nhật', 'ok');
+  } else if (res.ok) { renderLicense(res.license); toast('Đăng nhập thành công', 'ok'); }
   else toast(res.error, 'error');
 }
 
@@ -2092,6 +2103,11 @@ window.__onBackend = ({ event, data }) => {
     return window.WebAccessUI && window.WebAccessUI.update(event, data);
   }
   if (event === 'ngrok_changed') return window.NgrokUI && window.NgrokUI.update();  // 🌍
+  if (event === 'srv_status') return document.dispatchEvent(new CustomEvent('va-srv-status'));  // 🖥 bảng Máy chủ (web)
+  if (event === 'srv_alert') {  // 🖥 profile model bị đăng xuất → chỉ Quản trị (cửa sổ app luôn là Quản trị)
+    if (!window.__VA_WEB || (window.__VA_USER && window.__VA_USER.admin)) toast(data.text, 'warn');
+    return;
+  }
   if (event === 'update_changed') return window.UpdateUI && window.UpdateUI.update(data);  // ⬆
   if (event === 'users_changed') {  // 👥 quyền / tài khoản đổi → màn Người dùng + (web) quyền của mình
     if (window.__vaRefreshMe) window.__vaRefreshMe();

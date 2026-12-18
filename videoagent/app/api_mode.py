@@ -1,7 +1,7 @@
-"""🔑 Chế độ model: mặc định CHỈ dùng model trên trình duyệt (tài khoản đã đăng nhập) — mọi model chạy bằng API key bị ẩn
-và không được dùng. Bật lại ở Cài đặt → Model AI dùng chung → “Dùng model qua API key” (khoá setting use_api_models).
+"""🔑 Chế độ model: app CHỈ dùng model trên trình duyệt của máy chủ (tài khoản đã đăng nhập; Claude: CLI) — mọi model
+chạy bằng API key đã bị bỏ (không còn ô bật lại; use_api_models cũ bị bỏ qua).
 
-Khi tắt:
+Hệ quả:
   • settings.get("<…>_api_key") trả "" (khoá đã lưu vẫn giữ trong file, không gửi giao diện) — campaign.ai.get_key
     cũng bỏ biến môi trường → không chỗ nào gọi được API
   • danh sách model (ảnh / video / chữ / ô chọn của khối) bỏ lựa chọn API
@@ -16,13 +16,9 @@ MODEL_KEYS = ("provider", "model", "engine", "image_engine", "video_engine", "po
               "text_model", "vision_model", "story_model")
 
 
-def enabled(settings=None) -> bool:
-    if settings is None:
-        from .config import settings as s
-
-        settings = s
-    data = getattr(settings, "_data", None)
-    return bool(data.get("use_api_models", False)) if isinstance(data, dict) else bool(settings.get("use_api_models"))
+def enabled(settings=None) -> bool:  # noqa: ARG001
+    """Đã bỏ tuỳ chọn API key: app luôn chỉ dùng model trình duyệt (Claude: CLI) — use_api_models cũ bị bỏ qua."""
+    return False
 
 
 def is_api(value) -> bool:

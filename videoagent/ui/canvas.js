@@ -2099,8 +2099,7 @@ function createCanvasPage(CFG) {
   // gợi ý bước tiếp theo theo kiểu dữ liệu node đưa ra
   const NEXT = {
     images: [['to-video', '🎬 Video từ ảnh này'], ['edit', '🖌 Ảnh mới dùng ảnh này làm tham chiếu'], ['wf:fb_post', '📣 Đăng bài Facebook'],
-      ['wf:ai_text', '✦ AI viết (mô tả ảnh, viết prompt)'], ['wf:storyboard_video', '🧭 Storyboard (ảnh làm tham chiếu)'],
-      ['wf:heygen_video', '🧑‍💼 Video HeyGen (người trong ảnh nói)']],
+      ['wf:ai_text', '✦ AI viết (mô tả ảnh, viết prompt)'], ['wf:storyboard_video', '🧭 Storyboard (ảnh làm tham chiếu)']],
     video: [['wf:post_video', '🎞 Hậu kỳ video (Claude + Remotion)'], ['wf:edit_pro', '✨ Edit Pro (video nói chuyện → Reels sang trọng)'],
       ['vid-ref', '🎬 Video mới dùng video này làm tham chiếu'], ['wf:fb_post', '📣 Đăng / lên lịch bài Facebook'],
       ['wf:concat_video', '⧉ Ghép video'], ['wf:dub_vieneu', '🎙 Lồng tiếng VieNeu']],

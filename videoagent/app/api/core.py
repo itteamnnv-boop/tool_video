@@ -231,7 +231,9 @@ class CoreApi:
         import threading
 
         from ..restart import relaunch_command, spawn
+        from ..server_mode import HOLD_FLAG, mark
 
+        mark(HOLD_FLAG)  # 🖥 watchdog máy chủ: đang khởi động lại → không tự mở thêm bản thứ hai
         try:
             spawn(relaunch_command())
         except OSError as exc:
@@ -458,23 +460,100 @@ class CoreApi:
         if profile_id and profiles[profile_id]["busy"]:
             return _fail(ValueError(f"Profile “{profiles[profile_id]['name']}” đang được dùng — chờ tác vụ xong"))
         label = f"{name} · {profiles[profile_id]['name']}" if profile_id else name
+        from .. import osutil, remote_view
+
+        view = None
+        if osutil.in_web():  # 🌐 cửa sổ đăng nhập mở trên MÁY CHỦ → xem & điều khiển ngay trên web (🖥 Màn hình từ xa)
+            from .. import users
+
+            view = remote_view.pending(f"Đăng nhập {label}", (users.current() or {}).get("username", ""), "login")
 
         def run():
-            self._emit("toast", {"message": f"Đăng nhập {label} trong cửa sổ trình duyệt, xong thì đóng cửa sổ đó."})
+            if view is None:
+                self._emit("toast", {"message": f"Đăng nhập {label} trong cửa sổ trình duyệt, xong thì đóng cửa sổ đó."})
             self._emit("profiles", {"profiles": browser_profiles.list_profiles()})
             try:
                 with browser_profiles.task_context(profile_id):
-                    open_login_window(site, settings.get("browser_channel"))
+                    open_login_window(site, settings.get("browser_channel"),
+                                      on_open=(lambda folder: remote_view.start(view, folder)) if view else None)
                 self._emit("toast", {"message": f"Đã lưu phiên đăng nhập {label}", "level": "ok"})
             except Exception as exc:  # lỗi mở trình duyệt hiển thị cho người dùng
                 self._emit("toast", {"message": f"Không mở được trình duyệt: {exc}", "level": "error"})
+                if view is not None:
+                    view.fail(f"Không mở được trình duyệt: {exc}")
             finally:
+                if view is not None:
+                    view.close()  # cửa sổ đăng nhập đã đóng → ngắt màn hình từ xa
                 self._emit("profiles", {"profiles": browser_profiles.list_profiles()})
 
         threading.Thread(target=run, daemon=True).start()
-        return _ok()
+        return _ok(rview=view.id) if view is not None else _ok()
+
+    # ---- 🖥 Màn hình từ xa (Giao diện Web, chỉ Quản trị): xem & điều khiển Chrome của máy chủ — app/remote_view.py
+    def _rview(self, vid: str):
+        from .. import remote_view, users
+
+        v = remote_view.get(vid)
+        me = (users.current() or {}).get("username", "")
+        if v.owner and me and v.owner != me:
+            raise remote_view.RemoteViewError("Màn hình này của người khác")
+        return v
+
+    def rview_frame(self, vid: str, since: int = 0) -> dict:
+        try:
+            return _ok(view=self._rview(vid).snapshot(int(since or 0)))
+        except Exception as exc:  # noqa: BLE001
+            return _fail(exc)
+
+    def rview_input(self, vid: str, events: list) -> dict:
+        try:
+            self._rview(vid).push(events)
+            return _ok()
+        except Exception as exc:  # noqa: BLE001
+            return _fail(exc)
+
+    def rview_close(self, vid: str, done: bool = False) -> dict:
+        try:
+            self._rview(vid).close(bool(done))
+            return _ok()
+        except Exception as exc:  # noqa: BLE001
+            return _fail(exc)
+
+    def rview_list(self) -> dict:
+        """Chrome của profile đang mở trên máy chủ (để xem — VD trang đòi xác minh giữa tác vụ)."""
+        from .. import remote_view
+
+        return _ok(chromes=remote_view.running_chromes())
+
+    def rview_open(self, profile_id: str) -> dict:
+        from .. import remote_view, users
+
+        profiles = {p["id"]: p for p in browser_profiles.list_profiles()}
+        if profile_id not in profiles:
+            return _fail(ValueError("Không tìm thấy profile"))
+        folder = browser_profiles.profile_dir(profile_id)
+        if not remote_view.port_of(folder):
+            return _fail(ValueError("Chrome của profile này không đang mở (hoặc mở kiểu cũ không cho xem từ xa)"))
+        v = remote_view.open_view(folder, f"Chrome · {profiles[profile_id].get('name') or profile_id}",
+                                  (users.current() or {}).get("username", ""), "live", wait_s=10)
+        return _ok(rview=v.id)
 
     def license_login(self) -> dict:
+        from .. import osutil
+
+        if osutil.in_web() and not self._license.dev_mode:  # 🌐 mở trang đăng nhập ở trình duyệt người dùng, máy chủ chờ
+            url, state = self._license.login_url()
+
+            def wait():
+                try:
+                    lic = self._license.wait_login(state)
+                    self._emit("license", lic)
+                    self._emit("toast", {"message": "Đăng nhập ITNNV thành công", "level": "ok"})
+                except LicenseError as exc:
+                    self._emit("toast", {"message": str(exc), "level": "error"})
+
+            threading.Thread(target=wait, daemon=True, name="license-login").start()
+            return _ok(open=url, pending=True, license=self._license.status())
         try:
             return _ok(license=self._license.login())
         except LicenseError as exc:

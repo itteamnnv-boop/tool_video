@@ -4,9 +4,10 @@ from .base import LLMError, LLMProvider
 def make_provider(provider: str, settings, *, show_browser: bool = False, cli: bool = True) -> LLMProvider | None:
     """Trả về provider AI; None = chế độ offline (kịch bản dựng sẵn, không gọi AI).
     cli=False: luôn dùng trình duyệt (VD Tra cứu web cần model tự tìm trên mạng — CLI chạy chế độ an toàn, tắt web)."""
-    if provider == "gemini_api":
-        from .gemini_api import GeminiAPIProvider
-        return GeminiAPIProvider(settings.get("gemini_api_key"), settings.get("gemini_model"))
+    from .. import api_mode
+
+    if api_mode.is_api(provider):  # 🔑 đã bỏ model API key → cấu hình cũ chạy bằng bản trình duyệt cùng hãng
+        provider = api_mode.browser_equiv(provider)
     if provider == "muse_browser":  # Muse: đọc câu trả lời theo mã yêu cầu (bong bóng chat không có vai trò)
         from .muse_browser import MuseChatProvider
         muse = MuseChatProvider(channel=settings.get("browser_channel"), show_browser=show_browser)

@@ -166,7 +166,9 @@ def chk_claude(_ctx) -> dict:
     if not exe:
         return _res("missing", detail="Trợ lý TVC cần Claude Code bản .exe (bản npm claude.cmd không chạy được với SDK)")
     rc, out = _run([exe, "--version"])
-    if not (Path.home() / ".claude" / ".credentials.json").is_file():
+    from .server_mode import claude_logged_in  # 🖥 thư mục Claude riêng của app (CLAUDE_CONFIG_DIR)
+
+    if not claude_logged_in():
         return _res("login", _ver(out), exe, "Chưa thấy đăng nhập Claude — bấm Đăng nhập")
     return _res("ok", _ver(out), exe)
 
@@ -367,16 +369,8 @@ TOOLS = [
      "check": chk_claude, "login": "claude", "url": "https://docs.claude.com/en/docs/claude-code/setup",
      "cmds": lambda c, a: [["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
                             "irm https://claude.ai/install.ps1 | iex"]]},
-    {"key": "codex", "group": "cli", "name": "OpenAI Codex CLI", "used": ["Ảnh cảnh skill TVC", "Model chữ"], "need": True,
-     "check": chk_codex, "login": "chatgpt", **_npm("@openai/codex")},
     {"key": "capcut_cli", "group": "cli", "name": "capcut-cli", "used": ["Dựng draft CapCut (skill TVC)"], "need": True,
      "check": _cli("capcut-cli"), **_npm("capcut-cli")},
-    {"key": "gemini", "group": "cli", "name": "Gemini CLI", "used": ["Model chữ (tuỳ chọn)"], "need": False,
-     "check": _cli("gemini"), "login": "gemini", **_npm("@google/gemini-cli")},
-    {"key": "grok", "group": "cli", "name": "Grok CLI (cộng đồng)", "used": ["Model chữ (tuỳ chọn)"], "need": False,
-     "check": _cli("grok"), **_npm("@vibe-kit/grok-cli")},
-    {"key": "muse", "group": "cli", "name": "muse-cli (cộng đồng)", "used": ["Skill TVC bản Muse", "Model chữ"], "need": False,
-     "check": chk_muse, "needs": "python", "cmds": lambda c, a: [cli_install._muse_command(a)]},
     *[{"key": f"skill:{n}", "group": "tvc", "name": f"Skill {n}", "used": ["Trợ lý TVC"], "need": n == "tvc-livestream-capcut",
        "check": chk_skill(n), "skill": n} for n in SKILLS],
     {"key": "remotion", "group": "tvc", "name": "Remotion live-overlay (thư viện npm)", "used": ["Khung live (skill TVC)"],
@@ -384,8 +378,6 @@ TOOLS = [
      "cmds": _remotion_cmds},
     {"key": "capcut", "group": "tvc", "name": "CapCut", "used": ["Mở draft"], "need": True, "check": chk_capcut,
      "url": "https://www.capcut.com/download"},
-    {"key": "claude_ext", "group": "tvc", "name": "Extension Claude in Chrome", "used": ["Clip Grok (skill TVC)"],
-     "need": True, "check": chk_ext, "url": f"https://chromewebstore.google.com/detail/{CLAUDE_EXT}"},
     {"key": "facebook", "group": "tvc", "name": "Kết nối Facebook", "used": ["Đăng bài", "Quảng cáo"], "need": False,
      "check": chk_facebook, "open": "facebook"},
     {"key": "whisper", "group": "extra", "name": "Model faster-whisper medium", "used": ["Skill video mẫu"], "need": False,
@@ -398,8 +390,10 @@ TOOLS = [
      "need": False, "check": chk_ngrok, "cmds": lambda c, a: [_winget("Ngrok.Ngrok")], "url": "https://ngrok.com/download"},
 ]
 BY_KEY = {t["key"]: t for t in TOOLS}
-TVC_NEEDS = {"chrome", "node", "python", "pip", "ffmpeg", "claude", "codex", "capcut_cli", "skill:tvc-livestream-capcut",
-             "remotion", "capcut", "claude_ext"}
+# 🌐 chỉ Claude dùng CLI; ảnh / clip của skill TVC chạy trên trình duyệt máy chủ (công cụ app) — không cần Codex / muse-cli /
+# Claude in Chrome
+TVC_NEEDS = {"chrome", "node", "python", "pip", "ffmpeg", "claude", "capcut_cli", "skill:tvc-livestream-capcut",
+             "remotion", "capcut"}
 NO_UPDATE = {"webview2", "remotion", "whisper", "zalo"}  # zalo: khoá phiên bản zca-js
 
 

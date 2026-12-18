@@ -103,9 +103,17 @@ class LicenseManager:
     def login(self) -> dict:
         if self.dev_mode:
             return self.status()
+        url, state = self.login_url()
+        webbrowser.open(url)
+        return self.wait_login(state)
+
+    def login_url(self) -> tuple[str, str]:
+        """Link đăng nhập ITNNV + mã chờ — Giao diện Web mở link ở trình duyệt người dùng, máy chủ chờ (wait_login)."""
         state = secrets.token_urlsafe(16)
         query = urlencode({"state": state, "device": self._device, "app": APP_ID})
-        webbrowser.open(f"{self.server}/desktop/login?{query}")
+        return f"{self.server}/desktop/login?{query}", state
+
+    def wait_login(self, state: str) -> dict:
         deadline = time.time() + LOGIN_TIMEOUT_S
         while time.time() < deadline:
             time.sleep(2)

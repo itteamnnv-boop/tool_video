@@ -99,6 +99,10 @@ class UpdateApi:
         import atexit
         import os
 
+        from ..server_mode import HOLD_FLAG, mark
+
+        mark(HOLD_FLAG)  # 🖥 watchdog máy chủ: đang thay tệp → chờ, để tiến trình cập nhật tự mở bản mới
+
         def hard_exit():
             try:
                 atexit._run_exitfuncs()

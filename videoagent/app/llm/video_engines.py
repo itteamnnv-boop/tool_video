@@ -84,6 +84,10 @@ def generate(engine: str, prompt: str, out_path: Path, *, options: dict, images:
     common = dict(aspect=options["aspect"], duration=options["duration"], resolution=options["resolution"],
                   images=images, log=log, check_cancel=check_cancel, on_progress=on_progress)
     engine = resolve(engine)
+    from .. import api_mode
+
+    if api_mode.is_api(engine):  # 🔑 đã bỏ model API key (Veo) → Gemini trên trình duyệt máy chủ
+        engine = api_mode.browser_equiv(engine)
     if engine == "grok_browser":
         from .grok_imagine import generate_video
         generate_video(prompt, out_path, channel=settings.get("browser_channel"), show_browser=show_browser, **common)

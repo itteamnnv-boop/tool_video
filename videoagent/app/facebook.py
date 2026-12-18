@@ -302,7 +302,7 @@ class FacebookManager:
     def load_pages(self) -> dict:
         token = self._data.get("user_token")
         if not token:
-            raise FacebookError("Chưa có User Access Token — nhập ở Cài đặt → API & kết nối")
+            raise FacebookError("Chưa có User Access Token — nhập ở Cài đặt → Facebook · Meta (Quản trị) hoặc nút 📣 Facebook trên Giao diện Web")
         self._merge("", self._fetch_pages(token))
         return self.state()
 

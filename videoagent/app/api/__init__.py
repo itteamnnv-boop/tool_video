@@ -40,13 +40,14 @@ from .tvc import TvcApi
 from .ngrok import NgrokApi
 from .update import UpdateApi
 from .users import UsersApi
+from .srv import SrvApi
 from .webaccess import WebAccessApi
 from .workflow import WorkflowApi
 
 
 class Api(CoreApi, WorkflowApi, MediaApi, SeedanceApi, ProfilesApi, FacebookApi, AdsApi, CampaignApi, StudioApi,
           CastApi, ContentApi, MuseHubApi, SystemApi, CanvasApi, ChannelApi, McpApi, TvcApi, SetupApi, McpServerApi,
-          WebAccessApi, UsersApi, UpdateApi, NgrokApi):
+          WebAccessApi, UsersApi, UpdateApi, NgrokApi, SrvApi):
     """Đối tượng duy nhất đưa cho pywebview (js_api)."""
 
     def _screen_locked(self, screen: str) -> dict | None:

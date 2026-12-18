@@ -43,7 +43,8 @@ NPM_PKG = {"claude": "@anthropic-ai/claude-code", "chatgpt": "@openai/codex", "g
 LOGIN_ARGS = {"claude": [], "chatgpt": ["login"], "gemini": []}
 # Claude Code: chế độ chỉ trả lời — tắt công cụ chạy lệnh / sửa file / web / tác tử con (Read chỉ mở khi có ảnh)
 # mcp__claude-in-chrome: extension có thể ở Chrome máy cá nhân khác (cùng tài khoản Claude) → không bao giờ dùng
-CLAUDE_DENY = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task Glob Grep TodoWrite mcp__claude-in-chrome"
+# --strict-mcp-config: KHÔNG nạp MCP / plugin trình duyệt từ cấu hình Claude của tài khoản Windows (chat chữ không cần MCP)
+CLAUDE_DENY = "Bash Edit Write MultiEdit NotebookEdit WebFetch WebSearch Task Glob Grep TodoWrite mcp__claude-in-chrome mcp__Claude_in_Chrome mcp__computer-use"
 _status_cache: dict = {}
 _status_lock = threading.Lock()
 
@@ -169,8 +170,11 @@ def status(site: str, refresh: bool = False) -> dict:
     return {**info, "quota": quota_info(site)}
 
 
-def mode(settings, site: str) -> str:
-    return "cli" if str(settings.get(f"llm_mode_{site}") or "browser") == "cli" else "browser"
+ONLY_CLI = "claude"  # 🧠 cố định: CHỈ Claude chạy qua CLI (Claude Code); mọi hãng khác luôn qua trình duyệt máy chủ
+
+
+def mode(settings, site: str) -> str:  # noqa: ARG001 — llm_mode_* cũ trong settings bị bỏ qua
+    return "cli" if site == ONLY_CLI else "browser"
 
 
 CLI_SHORT = {"claude": "Claude Code", "chatgpt": "Codex", "gemini": "Gemini CLI", "grok": "Grok CLI", "muse": "muse-cli"}
@@ -223,7 +227,7 @@ def exec_cmd(cmd: list[str], *, cwd, env, stdin_text, timeout_s: int, check_canc
 def _command(site: str, path: str, images: list[Path]) -> tuple[list[str], str]:
     """Lệnh chạy + phần chữ thêm vào prompt (đường dẫn ảnh). Prompt luôn gửi qua stdin."""
     if site == "claude":
-        cmd = [path, "-p", "--output-format", "text", "--disallowedTools", CLAUDE_DENY]
+        cmd = [path, "-p", "--output-format", "text", "--strict-mcp-config", "--disallowedTools", CLAUDE_DENY]
         cmd += ["--allowedTools", "Read"] if images else ["--disallowedTools", "Read"]
         note = ("\n\nẢnh đính kèm (đọc bằng công cụ Read, theo thứ tự):\n" + "\n".join(f"- {p}" for p in images)) if images else ""
         return cmd, note

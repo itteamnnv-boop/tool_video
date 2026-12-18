@@ -11,6 +11,7 @@
     ['storage', '📁', 'Lưu trữ', 'Thư mục video, file tạm'],
     ['video', '🎬', 'Video & âm thanh', 'FPS, luồng song song, nhạc nền'],
     ['browser', '🌐', 'Trình duyệt', 'Cách điều khiển Chrome'],
+    ['server', '🖥', 'Máy chủ', 'Chạy cho Giao diện Web: tự chạy, Claude, Remote Desktop'],
     ['api', '🔑', 'Khoá API & model API', 'Anthropic, OpenAI, Gemini, HeyGen'],
     ['facebook', '📣', 'Facebook · Meta', 'Token, App ID / Secret, Fanpage', true],
     ['zalo', '💬', 'Zalo', 'Nhận yêu cầu quảng cáo'],
@@ -135,7 +136,7 @@
     box.querySelectorAll('[data-cli-mode]').forEach(el => { keep[el.dataset.cliMode] = el.value; });
     const grokKey = $('#setGrokKey') ? $('#setGrokKey').value : '';
     box.innerHTML = `<div class="set-cli-node">${nd.npm ? `<small class="ok-text">✓ Node.js ${esc(nd.version || '')} · npm có sẵn</small>`
-      : `<small class="warn-text">✗ Chưa có Node.js / npm — cần để cài Claude / Codex / Gemini / Grok CLI</small>
+      : `<small class="warn-text">✗ Chưa có Node.js / npm — cần để cài Claude Code CLI</small>
          <button class="btn ghost sm" type="button" data-cli-act="node" data-cli-site="" ${busy ? 'disabled' : ''}>⬇ Cài Node.js${nd.winget ? '' : ' (mở trang tải)'}</button>`}</div>
       <div class="set-cli-rows">${res.clis.map(c => {
         const py = res.python || {};
@@ -144,9 +145,7 @@
         return `<div class="set-cli-row" data-cli-row="${esc(c.site)}">
         <b>${esc(CLI_SITE_VI[c.site] || c.site)}</b>
         <small class="${c.installed ? 'ok-text' : 'muted'}" title="${esc(c.path || '')}">${c.installed ? `✓ ${esc(c.name)}${c.version ? ` · ${esc(c.version)}` : ''}` : `✗ Chưa cài ${esc(c.name)}`}</small>
-        <select data-cli-mode="${esc(c.site)}" title="${esc(c.login)}">
-          <option value="browser" ${mode !== 'cli' ? 'selected' : ''}>🌐 Trình duyệt</option>
-          <option value="cli" ${mode === 'cli' ? 'selected' : ''} ${c.installed ? '' : 'disabled'}>🧠 CLI${c.installed ? '' : ' (chưa cài)'}</option></select>
+        <small class="${mode === 'cli' ? 'ok-text' : 'muted'}" title="${esc(c.login)}">${mode === 'cli' ? '🧠 CLI (cố định)' : '🌐 Trình duyệt (cố định)'}</small>
         <span class="set-cli-btns">
           ${c.installed ? `<button class="btn ghost sm" type="button" data-cli-act="update" data-cli-site="${esc(c.site)}" ${busy ? 'disabled' : ''} title="Cập nhật lên bản mới nhất">⟳ Cập nhật</button>`
             : `<button class="btn primary sm" type="button" data-cli-act="install" data-cli-site="${esc(c.site)}" ${busy || needNpm ? 'disabled' : ''} title="${needNpm ? (c.site === 'muse' ? 'Cài Python trước' : 'Cài Node.js trước') : esc(c.install)}">⬇ Cài</button>`}
@@ -341,8 +340,8 @@
     const lic = state.boot.license;
     switch (id) {
       case 'features': return featuresHtml();
-      case 'models': return `<label class="check set-first" title="Tắt: chỉ dùng model trên trình duyệt (tài khoản đã đăng nhập) — ẩn mọi khoá API và model API; khối / cài đặt cũ đang chọn model API tự chạy bằng bản trình duyệt cùng hãng. Bật: hiện lại mục Khoá API & các model API (cần quyền quản trị)."><input type="checkbox" id="setUseApi" ${s.use_api_models ? 'checked' : ''}> 🔑 Dùng model qua API key <small class="muted">(đang ${s.use_api_models ? 'bật' : 'tắt — chỉ dùng model trình duyệt'})</small></label>
-        ${s.use_api_models ? '' : '<p class="hint">Cần nhập khoá Anthropic / OpenAI / Gemini / <b>HeyGen</b> (khối 🧑‍💼 Video HeyGen)? Tick ô trên → bấm Lưu → mục <b>🔑 Khoá API &amp; model API</b> hiện ở cột trái.</p>'}
+      case 'server': return '<div id="setServer"><p class="hint">Đang tải…</p></div>';
+      case 'models': return `<p class="hint set-first">🌐 Mọi model chạy bằng <b>trình duyệt trên máy chủ</b> (tài khoản đã đăng nhập ở Profile trình duyệt); riêng <b>Claude</b> chạy qua <b>Claude Code CLI</b>. Không dùng API key.</p>
         <div id="setModels"><p class="hint">Đang tải danh sách model…</p></div>
         <p class="hint">Cài 1 lần — Studio, Nhân vật &amp; Layout, Viết content, Chiến dịch, Trợ lý quảng cáo dùng chung bộ model này.
           Trang đặc thù giữ lựa chọn riêng: Studio Muse AI (luôn Muse), Seedance, Workflow (từng nút). Tạo hình ảnh / Tạo video mặc định theo bộ này, vẫn đổi được từng lần.</p>`;
@@ -374,11 +373,11 @@
           <select id="setChannel">${opt([['chrome', 'Google Chrome'], ['msedge', 'Microsoft Edge'], ['chromium', 'Chromium (Playwright)']], s.browser_channel)}</select></label>
         <label class="check"><input type="checkbox" id="setShowBrowser" ${s.show_browser ? 'checked' : ''}> Hiện cửa sổ Chrome khi model chạy qua trình duyệt</label>
         <label class="check"><input type="checkbox" id="setKeepAlive" ${s.browser_keepalive ? 'checked' : ''}> Giữ Chrome mở sẵn cho mỗi tài khoản (chỉ với Chrome thật)</label>
-        <div class="set-cli"><div class="field"><span>🧠 Cách gọi model chữ — Trình duyệt hay CLI</span>
-          <small class="muted">Chọn CLI cho hãng nào thì mọi việc CHỮ của hãng đó (viết content, AI viết, storyboard, Trợ lý, chấm, phân tích video) chạy qua CLI
-            dùng tài khoản đã đăng nhập — không mở Chrome. Tạo ảnh / video vẫn qua trình duyệt. CLI chạy trong thư mục tạm, chỉ trả lời chữ (không sửa file, không chạy lệnh).</small></div>
+        <div class="set-cli"><div class="field"><span>🧠 Cách gọi model — cố định</span>
+          <small class="muted">ChatGPT, Gemini, Grok, Muse, Dola, Flow…: luôn chạy bằng trình duyệt trên máy chủ (chữ, ảnh, video).
+            Riêng việc CHỮ của Claude chạy qua Claude Code CLI (tài khoản Claude đã đăng nhập trên máy chủ) — CLI chạy trong thư mục tạm, chỉ trả lời chữ.</small></div>
           <div id="setCliBox"><p class="hint">Đang kiểm tra CLI trên máy…</p></div>
-          <label class="check"><input type="checkbox" id="setCliFallback" ${s.llm_cli_fallback !== false ? 'checked' : ''}> CLI lỗi (chưa cài, chưa đăng nhập, hết lượt…) → lượt đó tự chạy bằng trình duyệt</label></div>
+          <label class="check"><input type="checkbox" id="setCliFallback" ${s.llm_cli_fallback !== false ? 'checked' : ''}> Claude CLI lỗi (chưa cài, chưa đăng nhập, hết lượt…) → lượt đó chạy claude.ai trên trình duyệt máy chủ</label></div>
         <details class="set-more"><summary>Giải thích</summary>
           <p class="hint">Chrome thật giữ “vân tay” giống Chrome bạn dùng hằng ngày nên ít bị Muse, Grok, Gemini… nghi là bot; gặp lỗi thì chuyển về Playwright.
             Giữ Chrome mở sẵn: lượt sau nhanh hơn, phiên đăng nhập luôn sẵn; rảnh 20 phút tự đóng, thoát app thì đóng hết (cổng gỡ lỗi chỉ trên 127.0.0.1).
@@ -544,7 +543,8 @@
   function render() {
     parkProfiles();
     // 🔑 chỉ dùng model trình duyệt → khối Khoá API ẩn (vẫn nằm trong trang để Lưu đọc được ô; backend không ghi khoá)
-    const hide = id => (id === 'api' && !state.boot.settings.use_api_models ? 'hidden' : '');
+    // 🔑 đã bỏ API key: khối Khoá API luôn ẩn · 🖥 Máy chủ: chỉ trong cửa sổ app trên máy chủ (web gọi srvsetup_* bị chặn)
+    const hide = id => (id === 'api' || (id === 'server' && window.__VA_WEB) ? 'hidden' : '');
     $('#setNav').innerHTML = BLOCKS.map(([id, icon, title, desc]) => `
       <button class="set-nav-item ${hide(id)}" type="button" data-set-go="${id}"><span class="set-nav-ic">${icon}</span>
         <span><b>${esc(title)}</b><small>${esc(desc)}</small></span></button>`).join('');
@@ -608,6 +608,57 @@
     bindFbSettings();
     if (window.ZaloSettings) window.ZaloSettings.mount();
     renderModelSettings(false);
+    if (!window.__VA_WEB) renderServerBox();
+  }
+
+  /* ------------------------------------------------------------ 🖥 Máy chủ (chỉ cửa sổ app trên máy chủ) */
+  async function renderServerBox() {
+    const box = $('#setServer');
+    if (!box) return;
+    const r = await api('srvsetup_state').catch(() => null);
+    if (!r || !r.ok) { box.innerHTML = `<p class="hint">${esc((r && r.error) || 'Không đọc được trạng thái máy chủ')}</p>`; return; }
+    const s = r.state;
+    const mins = [[0, 'Tắt'], [30, '30 phút'], [60, '1 giờ'], [120, '2 giờ'], [360, '6 giờ']];
+    box.innerHTML = `<p class="hint set-first">🖥 Người dùng (kể cả Quản trị) làm việc qua <b>Giao diện Web</b>; máy này chạy mọi việc.
+        Giữ phiên Windows luôn đăng nhập — khoá màn hình / ngắt Remote Desktop có thể làm Chrome ngừng vẽ trang.</p>
+      <label class="check"><input type="checkbox" data-srv-mode ${s.server_mode ? 'checked' : ''}> Chế độ Máy chủ — tự bật Giao diện Web + ngrok khi app chạy, kiểm tra đăng nhập profile định kỳ</label>
+      <label>Kiểm tra đăng nhập profile model <select data-srv-check>${opt(mins, s.check_min)}</select>
+        <small class="hint">chỉ mở trang bằng Chrome của profile, không gửi prompt (không tốn lượt); profile đang bận được bỏ qua</small></label>
+      <label class="check"><input type="checkbox" data-srv-auto ${s.autostart ? 'checked' : ''} ${s.exe ? '' : 'disabled'}> Tự chạy khi đăng nhập Windows + tự mở lại nếu app thoát bất thường
+        ${s.exe ? '' : '<small class="hint">(chỉ có trên bản cài VideoAgent.exe)</small>'}</label>
+      <p class="hint">🧠 Claude CLI của app dùng thư mục riêng (không nạp extension Claude in Chrome / plugin của Windows):
+        <b>${s.claude_logged_in ? '✅ đã đăng nhập' : '⚠️ chưa đăng nhập'}</b> · <code>${esc(s.claude_dir)}</code>
+        ${s.claude_logged_in ? '' : '<button class="btn primary sm" type="button" data-srv-claude>Đăng nhập Claude</button>'}</p>
+      <div class="row">
+        <button class="btn ghost sm" type="button" data-srv-power title="powercfg: không ngủ / ngủ đông khi cắm điện">⚡ Không cho máy ngủ</button>
+        <button class="btn ghost sm" type="button" data-srv-rdp title="Tạo tệp trên Desktop: thoát Remote Desktop mà phiên Windows vẫn chạy">📄 Tệp thoát Remote Desktop</button>
+        <span class="cv-sp" style="flex:1"></span>
+        <button class="btn danger sm" type="button" data-srv-stop>⏻ Tắt máy chủ</button></div>`;
+    const save = async patch => { if (takeSettings(await api('save_settings', patch))) toast('Đã lưu', 'ok'); };
+    box.querySelector('[data-srv-mode]').onchange = e => save({ server_mode: e.target.checked });
+    box.querySelector('[data-srv-check]').onchange = e => save({ srv_check_min: Number(e.target.value) });
+    box.querySelector('[data-srv-auto]').onchange = async e => {
+      const res = await api('srvsetup_autostart', e.target.checked);
+      if (!res.ok) { e.target.checked = !e.target.checked; return toast(res.error, 'error'); }
+      toast(e.target.checked ? 'Đã bật tự chạy khi đăng nhập Windows' : 'Đã tắt tự chạy', 'ok');
+    };
+    const claude = box.querySelector('[data-srv-claude]');
+    if (claude) claude.onclick = async () => {
+      const res = await api('llm_cli_login', 'claude');
+      toast(res.ok ? 'Đăng nhập Claude trong cửa sổ Terminal vừa mở, xong bấm lại vào Cài đặt' : res.error, res.ok ? 'ok' : 'error');
+    };
+    box.querySelector('[data-srv-power]').onclick = async () => {
+      const res = await api('srvsetup_power');
+      toast(res.ok ? res.lines.join(' · ') : res.error, res.ok ? 'ok' : 'error');
+    };
+    box.querySelector('[data-srv-rdp]').onclick = async () => {
+      const res = await api('srvsetup_rdp_bat');
+      toast(res.ok ? `Đã tạo ${res.path} — chuột phải → Run as administrator khi muốn thoát Remote Desktop` : res.error, res.ok ? 'ok' : 'error');
+    };
+    box.querySelector('[data-srv-stop]').onclick = async () => {
+      if (!confirm('Tắt máy chủ? Mọi người dùng Web mất kết nối, tác vụ đang chạy bị dừng. App không tự mở lại cho tới lần đăng nhập Windows sau.')) return;
+      await api('srvsetup_shutdown');
+    };
   }
 
   /* ------------------------------------------------------------ điều hướng trong trang + tìm kiếm */

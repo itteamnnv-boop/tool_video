@@ -89,3 +89,28 @@
 .web-fbsteps{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
 .web-fbsteps code{font-size:11.5px;word-break:break-all}
 @media (max-width:700px){.web-fb{padding:5px 7px;font-size:0}.web-fb::before{content:"📣";font-size:14px}}
+
+/* 🖥 Màn hình từ xa (Chrome của máy chủ) */
+.web-rv{padding:10px}
+.web-rvbox{width:min(1320px,100%);max-height:100%;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line2)}
+.web-rvbox header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.web-rvbox header select{max-width:260px;padding:4px 6px;border-radius:8px;border:1px solid var(--line2);background:var(--card2);color:var(--text);font-size:12px}
+.web-rvscreen{position:relative;flex:1;min-height:240px;display:flex;align-items:center;justify-content:center;background:#000;border-radius:10px;overflow:hidden;outline:none}
+.web-rvscreen:focus{box-shadow:0 0 0 2px var(--accent,#4ade80)}
+.web-rvscreen img{max-width:100%;max-height:calc(100vh - 150px);object-fit:contain;cursor:default;user-select:none;touch-action:none}
+.web-rvmsg{position:absolute;margin:0;padding:8px 12px;border-radius:8px;background:#000c;color:#fff;font-size:13px}
+.web-rvrow{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line2)}
+.web-rvrow span{display:flex;flex-direction:column;gap:2px}
+
+/* 🖥 Máy chủ (Quản trị): tình trạng + đăng nhập profile model */
+.web-srvbox{width:min(860px,94vw);max-height:88vh;overflow:auto}
+.web-srvbox h4{margin:14px 0 6px;font-size:13px}
+.web-srvgrid{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin:8px 0}
+.web-srvgrid>span:nth-child(odd){color:#9fb3a5;white-space:nowrap}
+.web-srv-bad{color:#ffb86b}
+.web-srv-sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.web-srv-site{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;font-size:12px;
+  background:#16201a;border:1px solid #2a3a2f}
+.web-srv-site.login,.web-srv-site.error{border-color:#6b4a25;background:#241a10}
+.web-srv-site.ok{border-color:#2f5a3a}
+.web-rvrow .web-srv-sites,.web-rvrow .web-srv-site{flex-direction:row}

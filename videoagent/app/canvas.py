@@ -281,7 +281,7 @@ def wf_types() -> dict:
 
     out = {k: {"name": s["name"], "icon": s["icon"], "desc": s["desc"], "group": s["group"], "inputs": s["inputs"],
                "outputs": s["outputs"], "fields": api_mode.fields([f for f in s["fields"] if _shown(k, f["key"])]),
-               "menu": "hidden" if k in WF_MENU_HIDDEN else "advanced" if k in WF_ADVANCED else ""}
+               "menu": "hidden" if k in WF_MENU_HIDDEN or (k == "heygen_video" and not api_mode.enabled()) else "advanced" if k in WF_ADVANCED else ""}
            for k, s in wfn.NODE_TYPES.items() if k in WF_TYPES}
     if "mcp_product" in out:  # 🔌 ô chọn kết nối / công cụ lấy từ màn Kết nối MCP (không có bí mật)
         out["mcp_product"]["fields"] = _mcp_fields(out["mcp_product"]["fields"])
@@ -3385,7 +3385,8 @@ Mảng "canh" có ĐÚNG {n} phần tử."""
 
                     hcfg = {**wfn.defaults(kind), **cfg}
                     if not api_mode.enabled(self.settings):
-                        add(nid, "error", "Video HeyGen cần bật “Dùng model qua API key” (Cài đặt → Model AI)")
+                        add(nid, "error", "Khối Video HeyGen đã ngừng (chỉ chạy bằng API key) — thay bằng khối video "
+                                          "trình duyệt")
                     elif not self.settings.get("heygen_api_key"):
                         add(nid, "error", "Chưa có HeyGen API key — nhập ở Cài đặt → API key")
                     if "text" not in got and not str(hcfg.get("script") or "").strip():

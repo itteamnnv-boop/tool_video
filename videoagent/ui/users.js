@@ -1,5 +1,5 @@
 /* 👥 Người dùng — tài khoản đăng nhập Giao diện Web (app/users.py): vai trò, màn được dùng, giới hạn lượt, khoá,
-   đổi mật khẩu, xoá. Dữ liệu dùng chung (mỗi tác vụ ghi tên người tạo). Chỉ trong cửa sổ app (web gọi users_* bị chặn).
+   đổi mật khẩu, xoá. Dữ liệu dùng chung (mỗi tác vụ ghi tên người tạo). Quản trị dùng được cả trên Web.
    Helper của app.js: $, api, esc, toast. Mở khoá quản trị: window.requireAdmin. */
 (() => {
   'use strict';
@@ -23,18 +23,14 @@
     if (!U.meta) U.meta = await call('users_meta');
     const r = await call('users_list');
     if (r) { U.users = r.users; U.groups = r.groups || []; U.pages = r.pages || []; U.sessions = r.sessions || {}; U.usage = r.usage || {}; }
-    const w = await api('web_access_state').catch(() => null);
+    const w = window.__VA_WEB ? null : await api('web_access_state').catch(() => null);  // web: chỉ cửa sổ app
     U.web = w && w.ok ? w.state : null;
   }
 
   async function show() {
     const el = body();
     if (!el) return;
-    if (window.__VA_WEB) {
-      el.innerHTML = '<div class="usr"><p class="muted">Quản lý người dùng chỉ làm được trong cửa sổ app trên máy chủ.</p></div>';
-      return;
-    }
-    await load();
+    await load();  // 🖥 chỉ dùng Web: Quản trị quản lý người dùng ngay trên Web (máy chủ vẫn kiểm quyền users_*)
     render();
   }
 

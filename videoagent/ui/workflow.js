@@ -283,7 +283,7 @@
     const t = W.meta.types;
     $('#wfPalette').innerHTML = '<div class="wf-pal-head"><b>BLOCK</b><small>Kéo vào canvas hoặc bấm để thêm</small></div>'
       + W.meta.groups.map(([g, label]) => `<div class="wf-pal-group"><small>${esc(label)}</small>
-        ${Object.entries(t).filter(([, s]) => s.group === g).map(([k, s]) => `
+        ${Object.entries(t).filter(([, s]) => s.group === g && !s.hidden).map(([k, s]) => `
           <div class="wf-pal-item g-${g}" draggable="true" data-type="${k}" title="${esc(s.desc)}">
             <i>${esc(s.icon)}</i><span><b>${esc(s.name)}</b><small>${esc(s.desc)}</small></span></div>`).join('')}</div>`).join('');
     $('#wfPalette').addEventListener('dragstart', e => {
