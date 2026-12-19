@@ -458,7 +458,7 @@ def _ensure_submitted(page, box, prompt: str) -> None:
             if main.count() and BUSY_TEXT.search(main.inner_text(timeout=2_000)):
                 return
             if head not in " ".join(box.inner_text(timeout=2_000).split()):
-                return  # ô soạn được xoá (Muse, ChatGPT…) → đã gửi
+                return  # ô soạn được xoá (ChatGPT…) → đã gửi
             btn = page.locator(SUBMIT_BUTTON).last
             if btn.count() and not btn.is_enabled():
                 return  # nút gửi bị khoá trong lúc đang tạo → đã gửi

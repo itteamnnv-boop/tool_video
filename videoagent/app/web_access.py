@@ -357,8 +357,6 @@ class WebAccess:
     def blocked(name: str, args: list) -> str:
         if name in BLOCKED or name.startswith(BLOCKED_PREFIX):
             return BLOCK_MSG
-        if name == "mhub_bgm" and args and args[0] == "pick":
-            return BLOCK_MSG
         return ""
 
     def permit(self, u: dict, name: str, args: list) -> str:

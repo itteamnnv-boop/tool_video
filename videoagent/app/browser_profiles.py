@@ -1,6 +1,6 @@
 """Nhiều profile trình duyệt (mỗi profile = một thư mục user-data riêng = một bộ tài khoản đăng nhập riêng).
 
-- Mỗi profile được gán cho một hoặc nhiều model (gemini / grok / chatgpt / dola).
+- Mỗi profile được gán cho một hoặc nhiều model (chatgpt / gemini / grok / claude).
 - Khi một tác vụ cần trình duyệt cho một model, app chọn profile RẢNH đầu tiên trong số profile được gán cho model đó;
   nếu tất cả đang bận thì chờ. Nhờ vậy nhiều tác vụ chạy song song khi có nhiều profile (nhiều tài khoản).
 - Một thư mục profile chỉ mở được bởi một Chrome tại một thời điểm → mỗi profile có một khoá riêng.
@@ -19,10 +19,8 @@ from .util import slugify
 
 PROFILES_FILE = DATA_DIR / "browser_profiles.json"
 PROFILES_ROOT = DATA_DIR / "browser-profiles"
-SITE_NAMES = {"gemini": "Gemini", "grok": "Grok", "chatgpt": "ChatGPT", "dola": "Dola", "doubao": "Doubao",
-              "muse": "Muse (Meta)", "claude": "Claude", "flow": "Google Flow",
-              "qwen": "Qwen"}
-LATER_SITES = ("claude", "flow", "qwen")  # model thêm sau khi đã có file profile (chưa có known_sites) — xem _load
+SITE_NAMES = {"chatgpt": "ChatGPT", "gemini": "Gemini", "grok": "Grok", "claude": "Claude"}  # 4 model chính
+LATER_SITES = ("claude",)  # model thêm sau khi đã có file profile (chưa có known_sites) — xem _load
 CHANNELS = ("", "chrome", "msedge", "chromium")  # "" = theo Cài đặt chung
 DEFAULT_ID = "default"
 MAX_PROFILES = 30

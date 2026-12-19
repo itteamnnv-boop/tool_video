@@ -187,7 +187,7 @@ def template_prompt(template, variables: dict, attachments: list[tuple[dict, Pat
 
 
 def prepare_video_refs(attachments: list[tuple[dict, Path]], engine_spec: dict, log=None) -> list[tuple[dict, Path]]:
-    """Ô send_video là file video: model nhận được video (Grok / Dola) → gửi nguyên video (keep_video);
+    """Ô send_video là file video: model nhận được video (Grok) → gửi nguyên video (keep_video);
     model khác → giữ như cũ (cắt 1 khung hình làm ảnh tham chiếu)."""
     out = []
     for spec, path in attachments:
@@ -197,7 +197,7 @@ def prepare_video_refs(attachments: list[tuple[dict, Path]], engine_spec: dict, 
                         "prompt": spec.get("video_prompt", spec["prompt"])}
             elif log:
                 log(f"{engine_spec.get('name', 'Model')} không nhận file video — dùng 1 khung hình của "
-                    f"“{spec.get('label', spec['key'])}” làm ảnh tham chiếu (nên chọn Grok hoặc Dola)", "warn")
+                    f"“{spec.get('label', spec['key'])}” làm ảnh tham chiếu (nên chọn Grok)", "warn")
         out.append((spec, path))
     return out
 

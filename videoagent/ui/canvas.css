@@ -723,8 +723,7 @@
 /* ✂ tách lời thoại dài: nút xuống dòng riêng, không bóp chữ đếm số chữ */
 .cv-dialogue-head:has([data-dlg-split]:not(.hidden)){flex-wrap:wrap}
 .cv-dialogue-head [data-dlg-split]{flex-basis:100%;margin-top:4px;justify-content:center}
-/* 🎥 khối Google Flow (node Video cố định model Google Flow): viền xanh trên đầu thẻ + nhãn model trong ô cấu hình */
-.cv-card.cv-gflow{box-shadow:inset 0 3px 0 #4f8cff,0 10px 28px #0009;border-color:#2f4a7a}  /* KHÔNG dùng .cv-flow (= viên trạng thái quy trình trên thanh công cụ) */
+/* 🎬 màn Grok Canvas: nhãn model định sẵn trong ô cấu hình */
 .cv-flow-tag{display:inline-flex;align-items:center;font-size:12px;padding:4px 8px;border-radius:8px;background:rgba(79,140,255,.15);color:#9cc3ff;white-space:nowrap}
 /* 📎 khối Ảnh: nút thêm ảnh tham chiếu theo vai trò (nhân vật / sản phẩm / bối cảnh / phong cách) */
 .cv-refs-add{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:11.5px}
@@ -749,14 +748,7 @@
 .cv-refrow{display:flex;align-items:center;gap:6px}
 .cv-refrow img{width:36px;height:36px;object-fit:cover;border-radius:6px;border:1px solid var(--cv-line2)}
 .cv-refrow select{flex:1}
-/* 🎥 khối Google Flow: chip trên thẻ, mục Thành phần + Cài đặt video trong ô cấu hình, nhóm menu */
-.cv-flow-card-chips{display:flex;flex-wrap:wrap;gap:4px;padding:4px 6px 0}
-.cv-flow-card-chips span{font-size:10.5px;padding:1px 6px;border-radius:999px;background:rgba(79,140,255,.14);color:#9cc3ff;border:1px solid rgba(79,140,255,.3)}
-.cv-panel-flow{border-top:3px solid #4f8cff}
-.cv-panel-flow .cv-panel-head .cv-node-ic{background:rgba(79,140,255,.18)}
-.cv-flow-sec{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid rgba(79,140,255,.28);border-radius:10px;background:rgba(79,140,255,.05)}
-.cv-flow-set{display:flex;flex-direction:column;gap:8px;width:100%;padding:8px;border:1px solid var(--cv-line2);border-radius:10px}
-.cv-flow-set-h{font-size:11.5px;font-weight:600;color:var(--cv-mute)}
+/* nút chọn dạng bấm (cách dựng video) */
 .cv-seg2{display:flex;gap:6px}
 .cv-seg2 button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:7px 8px;border-radius:8px;border:1px solid var(--cv-line2);background:var(--cv-card2);color:var(--cv-ink);cursor:pointer;font-size:12.5px}
 .cv-seg2 button i{font-style:normal;font-size:15px;line-height:1}

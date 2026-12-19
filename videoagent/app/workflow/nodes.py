@@ -47,7 +47,6 @@ TEXT_PROVIDERS = {
     "grok_browser": "Grok (trình duyệt)",
     "chatgpt_browser": "ChatGPT (trình duyệt)",
     "claude_browser": "Claude (trình duyệt)",
-    "muse_browser": "Meta · Muse (trình duyệt)",
 }
 CLAUDE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
 # Block Tra cứu web: model có tìm được web (API có công cụ tìm kiếm; trang chat trình duyệt tự tìm)
@@ -287,7 +286,7 @@ NODE_TYPES = {
     },
     # ------------------------------------------------------------------ tạo nội dung
     "gen_image": {
-        "name": "Tạo ảnh", "group": "create", "icon": "◩", "desc": "OpenAI / Gemini / Grok / Dola vẽ ảnh",
+        "name": "Tạo ảnh", "group": "create", "icon": "◩", "desc": "ChatGPT / Gemini / Grok vẽ ảnh",
         "inputs": [{"key": "prompt", "type": "text", "label": "Prompt", "multi": True},
                    {"key": "images", "type": "images", "label": "Ảnh sản phẩm", "multi": True},
                    {"key": "keyword", "type": "text", "label": "Từ khoá Pinterest", "multi": True}],
@@ -313,7 +312,7 @@ NODE_TYPES = {
         ],
     },
     "gen_video": {
-        "name": "Tạo video", "group": "create", "icon": "▶", "desc": "Grok Imagine / Veo / Seedance tạo video",
+        "name": "Tạo video", "group": "create", "icon": "▶", "desc": "Grok Imagine / Gemini (Veo) tạo video",
         "inputs": [{"key": "prompt", "type": "text", "label": "Prompt", "multi": True},
                    {"key": "images", "type": "images", "label": "Ảnh tham chiếu", "multi": True},
                    {"key": "videos", "type": "video", "label": "Video tham chiếu", "multi": True}],
@@ -450,8 +449,8 @@ NODE_TYPES = {
             {"key": "bgm_volume", "label": "Âm lượng nhạc nền (0–0.5)", "type": "number", "default": "0.12", "when": {"bgm": [True]}},
             {"key": "post_ai", "label": "✨ Hậu kỳ AI (hook, từ khoá nổi bật, hiệu ứng âm thanh)", "type": "check", "default": True},
             {"key": "post_model", "label": "Model hậu kỳ", "type": "select", "default": "claude_browser",
-             "options": [{"value": "claude_browser", "label": "Claude (trình duyệt)"}, {"value": "muse_browser", "label": "Meta · Muse (trình duyệt)"},
-                         {"value": "chatgpt_browser", "label": "ChatGPT (trình duyệt)"}, {"value": "gemini_browser", "label": "Gemini (trình duyệt)"}],
+             "options": [{"value": "claude_browser", "label": "Claude (trình duyệt)"}, {"value": "chatgpt_browser", "label": "ChatGPT (trình duyệt)"},
+                         {"value": "gemini_browser", "label": "Gemini (trình duyệt)"}, {"value": "grok_browser", "label": "Grok (trình duyệt)"}],
              "when": {"post_ai": [True]}},
             {"key": "post_style", "label": "Kiểu hậu kỳ", "type": "select", "default": "remotion",
              "options": [{"value": "remotion", "label": "Remotion — phụ đề động, hook, tiêu đề cảnh, chữ nhấn, zoom nhấn, thẻ kết (cần Node.js 18+)"},
@@ -1722,9 +1721,9 @@ def script_text(script: list[str]) -> str:
 
 
 def _post_video(ctx, cfg, videos: list[Path], texts: list) -> tuple[str, list]:
-    """Khối Hậu kỳ video: chạy đúng pipeline Hậu kỳ (Studio Muse AI) với model chọn được (mặc định Claude trình duyệt).
+    """Khối Hậu kỳ video: chạy pipeline Hậu kỳ video (app/post_video.py) với model chọn được (mặc định Claude trình duyệt).
     Trả (video, lời thoại từng video đã dùng)."""
-    from .. import muse_post
+    from .. import post_video
 
     if not videos:
         raise ValueError("Khối Hậu kỳ video chưa có video — nối node Video / Ghép video / Video đầu vào vào")
@@ -1738,11 +1737,11 @@ def _post_video(ctx, cfg, videos: list[Path], texts: list) -> tuple[str, list]:
     form = {**cfg, "name": str(cfg.get("name") or "").strip() or "Hậu kỳ video",
             "clips": [{"path": str(v), "text": script[i], "title": f"Cảnh {i + 1}"} for i, v in enumerate(videos)]}
     ctx.log(f"Hậu kỳ {len(videos)} video · âm thanh: {cfg.get('audio')} · "
-            + (f"hậu kỳ AI {muse_post.POST_MODELS.get(cfg.get('post_model'), '')} + {cfg.get('post_style')}" if cfg.get("post_ai") else "không hậu kỳ AI"))
+            + (f"hậu kỳ AI {post_video.POST_MODELS.get(cfg.get('post_model'), '')} + {cfg.get('post_style')}" if cfg.get("post_ai") else "không hậu kỳ AI"))
     try:
-        final, info = muse_post.produce(ctx.settings, form, log=ctx.log, check_cancel=ctx.check_cancel,
-                                        progress=lambda pct, stage: ctx.progress(float(pct) / 100))
-    except muse_post.PostError as exc:
+        final, info = post_video.produce(ctx.settings, form, log=ctx.log, check_cancel=ctx.check_cancel,
+                                         progress=lambda pct, stage: ctx.progress(float(pct) / 100))
+    except post_video.PostError as exc:
         raise ValueError(str(exc)) from exc
     dest = ctx.dir / "video.mp4"
     shutil.copy2(final, dest)
@@ -2486,7 +2485,7 @@ def _template_video(ctx, found, cfg, prompt_in: str, images: list[Path], videos:
     ctx.log(f"Template: {found.name}" + (" · " + ", ".join(f"{a[0].get('label', a[0]['key'])} ({a[1].name})" for a in attachments)
                                          if attachments else ""))
     if any(spec.get("keep_video") for spec, _ in attachments) and not VIDEO_ENGINES[engine].get("video_input"):
-        raise ValueError(f"Template “{found.name}” cần gửi video gốc — chọn model Grok hoặc Dola (trình duyệt)")
+        raise ValueError(f"Template “{found.name}” cần gửi video gốc — chọn model Grok (trình duyệt)")
     if found.image_steps:
         attachments = _template_steps(ctx, found, cfg, {spec["key"]: (spec, path) for spec, path in attachments}, variables, engine)
     limit = VIDEO_ENGINES[engine]["max_images"]
@@ -2562,7 +2561,7 @@ def _heygen_video(ctx, cfg, text_in: str, images: list[Path]) -> str:
 
     if not api_mode.enabled(ctx.settings):
         raise ValueError("Khối Video HeyGen đã ngừng: HeyGen chỉ chạy bằng API key, app nay chỉ dùng model trình duyệt "
-                         "— xoá khối này hoặc thay bằng khối tạo video (Grok / Muse / Gemini trên trình duyệt)")
+                         "— xoá khối này hoặc thay bằng khối tạo video (Grok / Gemini trên trình duyệt)")
     script = heygen_script(cfg, text_in)
     if not script:
         raise ValueError("Video HeyGen chưa có lời thoại — nhập ô Lời thoại hoặc nối khối chữ vào")

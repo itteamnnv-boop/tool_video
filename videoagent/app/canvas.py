@@ -346,8 +346,6 @@ def _model_label(key: str) -> str:
     return wfn.TEXT_PROVIDERS.get(key) or wfn.CONTENT_MODELS.get(key) or key or "Model chữ"
 
 
-FLOW_ENGINE = "flow_browser"  # 🎥 khối Google Flow (node Video cố định model này)
-
 # ---------------------------------------------------------------------- 🎬 màn "Grok Canvas" (trước là Canvas Google Flow)
 # Cùng chức năng Canvas, bảng riêng (_canvas_flow — giữ tên thư mục / sự kiện fcanvas_* để bảng cũ vẫn mở được); model
 # ĐỊNH SẴN theo cài đặt của màn này (khoá cả lúc chạy): chữ + ảnh ChatGPT trình duyệt, video Grok Imagine, trợ lý điều
@@ -356,7 +354,7 @@ FLOW_CANVAS_DIR = "_canvas_flow"
 GROK_ENGINE = "grok_browser"
 FLOW_MODEL_DEFAULTS = {"text": "chatgpt_browser", "image": "chatgpt_browser", "video": GROK_ENGINE,
                        "assist": "claude_browser"}
-SCREEN_OFF_VIDEO = (FLOW_ENGINE,)  # model video không dùng ở màn Grok Canvas
+SCREEN_OFF_VIDEO = ()  # model video không dùng ở màn Grok Canvas (Google Flow đã bỏ khỏi app)
 FLOW_TEXT_KEYS = ("provider", "post_model", "analyze_model", "text_model", "vision_model", "story_model")
 FLOW_LOCKED_KEYS = (*FLOW_TEXT_KEYS, "image_engine", "video_engine")  # ô model của khối — ẩn ở màn Flow
 
@@ -417,7 +415,22 @@ def studio_clip(engine: str) -> str:
 
 
 def is_flow(node: dict) -> bool:
-    return node.get("kind") == "video" and node.get("engine") == FLOW_ENGINE
+    """Khối Google Flow đã bỏ (app chỉ dùng ChatGPT / Gemini / Grok / Claude) — bảng cũ tự đổi sang Grok khi mở."""
+    return False
+
+
+def _legacy_models(board: dict) -> bool:
+    """Bảng cũ dùng model đã bỏ (Google Flow, Muse, Dola, Qwen…) → model thay thế. Trả True nếu có đổi."""
+    from .llm import image_engines as ie, video_engines as ve
+
+    changed = False
+    for node in board.get("nodes") or []:
+        eng = node.get("engine")
+        if node.get("kind") in ("image", "video") and eng:
+            new = (ie if node["kind"] == "image" else ve).resolve(eng)
+            if new != eng:
+                node["engine"], changed = new, True
+    return changed
 
 
 def usage(node: dict) -> list:
@@ -472,7 +485,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
                  variant: str = "canvas") -> None:
         self.on_flow_done = None  # hook: (bid, bản ghi lần chạy) khi chạy quy trình xong — trợ lý Claude tự điều phối
         self.settings = settings
-        # 🎥 variant "flow" = màn Canvas Google Flow: bảng riêng, sự kiện fcanvas_*, model định sẵn (flow_models)
+        # 🎬 variant "flow" = màn Grok Canvas: bảng riêng, sự kiện fcanvas_*, model định sẵn (flow_models)
         self.flow = variant == "flow"
         self.dirname = FLOW_CANVAS_DIR if self.flow else CANVAS_DIR
         self.prefix = "fcanvas_" if self.flow else "canvas_"
@@ -501,7 +514,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
         return path
 
     def models(self) -> dict | None:
-        """Màn Canvas Google Flow: model định sẵn; Canvas thường: None (mỗi khối tự chọn model)."""
+        """Màn Grok Canvas: model định sẵn; Canvas thường: None (mỗi khối tự chọn model)."""
         return flow_models(self.settings) if self.flow else None
 
     def meta(self) -> dict:
@@ -554,6 +567,10 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
                     self._migrate_sigs(board)
                     board["sig_v"] = SIG_V
                     write_json(self.root / bid / "board.json", board)
+        if _legacy_models(board):  # model đã bỏ → model thay thế (chỉ trong bộ nhớ; lưu khi bảng được sửa)
+            for node in board.get("nodes") or []:
+                if node.get("kind") in ("image", "video"):
+                    self._fit_options(node)
         return self._lock_models(board) if self.flow else board
 
     def _save(self, board: dict) -> dict:
@@ -875,10 +892,6 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
         if self.flow:  # 🎬 màn Grok Canvas: model định sẵn
             m = self.models()
             info.update(image=m["image"], video=m["video"])
-        elif kind == "flow":  # 🎥 khối Google Flow = khối Video cố định model Google Flow
-            info["video"] = FLOW_ENGINE
-        elif kind == "video" and info["video"] == FLOW_ENGINE:  # Google Flow là khối riêng → khối Video thường dùng Grok
-            info["video"] = "grok_browser"
         if kind in ("video", "flow"):
             spec = VIDEO_ENGINES[info["video"]]
             return {"engine": info["video"], "aspect": "9:16" if "9:16" in spec["aspects"] else spec["aspects"][0],
@@ -892,8 +905,8 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
     def _new_node(self, board: dict, kind: str, x: float, y: float, inputs: list, prompt: str, wtype: str = "") -> dict:
         if len(board["nodes"]) >= MAX_NODES:
             raise CanvasError(f"Mỗi bảng tối đa {MAX_NODES} node")
-        preset = kind  # "flow" → node Video cố định model Google Flow
-        kind = "video" if kind == "flow" else kind
+        kind = "video" if kind == "flow" else kind  # khối Google Flow cũ → khối Video (Grok)
+        preset = kind
         board["seq"] = int(board.get("seq") or 0) + 1
         ids = {n["id"] for n in board["nodes"]}
         node = {"id": f"n{board['seq']}", "kind": kind, "x": float(x), "y": float(y), "title": "",
@@ -930,7 +943,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
             if kind == "upload":  # Ảnh đầu vào trống: chọn ảnh sau, hoặc để hỏi khi chạy quy trình
                 node.update(title="Ảnh đầu vào", ask=True)
             holder["node"] = node
-        name = wf_types()[wtype]["name"] if kind == "wf" else {"image": "Ảnh", "video": "Video", "flow": "Google Flow",
+        name = wf_types()[wtype]["name"] if kind == "wf" else {"image": "Ảnh", "video": "Video", "flow": "Video",
                                                                 "upload": "Ảnh đầu vào"}[kind]
         board = self._edit(bid, add, undo=f"Thêm khối {name}")
         return self._result(bid, board, holder["node"]["id"])
@@ -1052,7 +1065,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
         elif node["kind"] == "video":
             from .llm.video_engines import resolve as resolve_video
 
-            node["engine"] = resolve_video(node.get("engine"))  # model đã bỏ (AI Studio) → model thay thế (Flow)
+            node["engine"] = resolve_video(node.get("engine"))  # model đã bỏ (AI Studio, Flow, Muse…) → Grok
             if node.get("engine") not in VIDEO_ENGINES:
                 node["engine"] = "grok_browser"
             spec = VIDEO_ENGINES[node["engine"]]
@@ -1077,8 +1090,6 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
     def label(node: dict) -> str:
         if node["kind"] == "wf":
             return wf_types()[node["wtype"]]["name"]
-        if is_flow(node):
-            return "Google Flow"  # màn Grok Canvas: khối Flow cũ đã tự đổi sang Grok khi mở bảng (_lock_models)
         return {"image": "Ảnh", "video": "Video", "upload": "Ảnh tải lên"}[node["kind"]]
 
     def connect(self, bid: str, src: str, dst: str, on: bool = True) -> dict:
@@ -1218,7 +1229,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
         if kind not in ("image", "video", "flow", "wf") or (kind == "wf" and wtype not in WF_TYPES):
             raise CanvasError("Loại khối không hợp lệ")
         wtype = wtype if kind == "wf" else ""
-        name = wf_types()[wtype]["name"] if kind == "wf" else {"image": "Ảnh", "video": "Video", "flow": "Google Flow"}[kind]
+        name = wf_types()[wtype]["name"] if kind == "wf" else {"image": "Ảnh", "video": "Video", "flow": "Video"}[kind]
         info = {}
 
         def apply(board):
@@ -1631,7 +1642,7 @@ class CanvasRunner(CanvasTasksMixin):  # 📋 tác vụ: 1 flow chạy nhiều t
         def apply(board):
             node = self._node(board, nid)
             if node["kind"] not in ("image", "video"):
-                raise CanvasError("Chỉ khối Ảnh / Video (Google Flow) đính kèm được ảnh tham chiếu")
+                raise CanvasError("Chỉ khối Ảnh / Video đính kèm được ảnh tham chiếu")
             refs = list(node.get("ref_files") or [])
             stamp = time.time_ns()
             for k, src in enumerate(files, 1):
@@ -2856,8 +2867,8 @@ Mảng "canh" có ĐÚNG {n} phần tử."""
 
     # ------------------------------------------------------------------ 🎬 Product Video Studio
     def _studio_engine(self) -> str:
-        """Model video quay các cảnh Studio: màn Grok Canvas → model video định sẵn (Grok); Canvas thường → Google Flow."""
-        return (self.models() or {}).get("video") or FLOW_ENGINE
+        """Model video quay các cảnh Studio: màn Grok Canvas → model video định sẵn (Grok); Canvas thường → Grok Imagine."""
+        return (self.models() or {}).get("video") or GROK_ENGINE
 
     def _story_cfg(self, sb: dict) -> dict:
         """Cấu hình tách cảnh của khối viết storyboard. Product Video Studio → quy về các ô của Storyboard: Ingredients =

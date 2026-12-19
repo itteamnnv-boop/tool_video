@@ -1,8 +1,7 @@
 """🧠 Cài / cập nhật / đăng nhập CLI model chữ ngay trên phần mềm (Cài đặt → Trình duyệt → Cách gọi model chữ).
 
 - Node.js / npm: kiểm tra; chưa có → cài bằng winget (OpenJS.NodeJS.LTS) trong nền, không có winget → mở nodejs.org.
-- CLI qua npm: `npm i -g <gói>` (cập nhật: `<gói>@latest`); muse-cli (Python): uv / pipx / pip --user, chưa có Python →
-  cài Python 3.12 bằng winget. Đăng nhập muse-cli = cookie (app/llm/muse_cli.py), không qua Terminal.
+- CLI qua npm: `npm i -g <gói>` (cập nhật: `<gói>@latest`); Python 3.12 cài bằng winget (công cụ dựng video cần).
 - Mỗi lúc chỉ 1 việc cài, chạy nền, nhật ký từng dòng (giao diện hỏi job()), huỷ được; xong → nạp lại PATH của
   Windows (CLI / Node vừa cài dùng được ngay, không cần mở lại app) + xoá bộ nhớ trạng thái CLI.
 - Đăng nhập cần tương tác (mở trình duyệt xác thực) → mở 1 cửa sổ Terminal chạy sẵn lệnh đăng nhập.
@@ -74,7 +73,7 @@ _py_cache: dict = {}
 
 
 def python_status(refresh: bool = False) -> dict:
-    """Cách cài muse-cli (Python ≥ 3.10): uv → pipx → Python (py launcher / python). Không dùng Python đóng gói trong app
+    """Python ≥ 3.10 trên máy (uv / pipx / py launcher / python). Không dùng Python đóng gói trong app
     (bản build PyInstaller) và bỏ qua lối tắt "python" mở Microsoft Store (chạy --version không ra phiên bản)."""
     if _py_cache and not refresh:
         return dict(_py_cache)
@@ -113,24 +112,6 @@ def python_status(refresh: bool = False) -> dict:
     return dict(found)
 
 
-def _muse_command(action: str) -> list[str]:
-    """Cài muse-cli: uv tool → pipx → pip --user. Cập nhật: `muse-cli update` (tự biết cách đã cài)."""
-    from . import muse_cli
-
-    if action == "update":
-        path = cli_chat.which("muse")
-        if path:
-            return [path, "update"]
-    st = python_status(refresh=True)
-    if st["uv"]:
-        return [st["uv"], "tool", "install", "--upgrade", muse_cli.PYPI]
-    if st["pipx"]:
-        return [st["pipx"], "install", "--force", muse_cli.PYPI]
-    if st["python"]:
-        return [*st["python"], "-m", "pip", "install", "--user", "--upgrade", muse_cli.PYPI]
-    raise RuntimeError("Chưa có Python 3.10+ (hoặc uv / pipx) để cài muse-cli — bấm “Cài Python” trước")
-
-
 def job() -> dict:
     with _lock:
         return {**_job, "log": _job["log"][-200:]}
@@ -143,8 +124,6 @@ def _command(site: str, action: str) -> list[str]:
         if not st["winget"]:
             raise RuntimeError("no-winget")
         return [st["winget"], *(NODE_WINGET if action == "node" else PY_WINGET)]
-    if site == "muse":
-        return _muse_command(action)
     pkg = cli_chat.NPM_PKG.get(site)
     if not pkg:
         raise RuntimeError("Hãng không hợp lệ")

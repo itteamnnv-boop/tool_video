@@ -26,8 +26,8 @@ OWNER_LABEL = "Máy chủ"  # tác vụ tạo từ cửa sổ app (chủ máy)
 # màn giao cho người dùng được (data-view ở thanh bên / thanh trên; chiến dịch & workflow gộp nhiều mục)
 SCREENS = {
     "create": "Tạo video", "images": "Tạo hình ảnh", "library": "Thư viện video", "imglib": "Thư viện hình ảnh",
-    "studio": "Studio", "mstudio": "Studio Muse AI", "canvas": "Canvas", "fcanvas": "Grok Canvas", "tvc": "Trợ lý TVC",
-    "channel": "Trợ lý nuôi kênh", "cast": "Nhân vật & Layout", "content": "Viết content", "seedance": "Seedance",
+    "studio": "Studio", "canvas": "Canvas", "fcanvas": "Grok Canvas", "tvc": "Trợ lý TVC",
+    "channel": "Trợ lý nuôi kênh", "cast": "Nhân vật & Layout", "content": "Viết content",
     "campaign": "Chiến dịch", "workflow": "Workflow", "posts": "Quản lý bài đăng", "ads": "Quảng cáo Facebook",
     "adbot": "Trợ lý quảng cáo",
 }
@@ -36,8 +36,8 @@ VIEW_OF = {"campaign": ("camp-new", "camp-list", "camp-lib", "camp-history"), "w
            "create": ("create", "templates")}
 ALWAYS_VIEWS = ("folder", "help")
 
-_CREATE = ["create", "images", "library", "imglib", "studio", "mstudio", "canvas", "fcanvas", "tvc", "channel", "cast",
-           "content", "seedance", "campaign", "workflow", "posts"]
+_CREATE = ["create", "images", "library", "imglib", "studio", "canvas", "fcanvas", "tvc", "channel", "cast",
+           "content", "campaign", "workflow", "posts"]
 ROLES = {
     "admin": {"label": "Quản trị", "screens": list(SCREENS), "spend": True, "publish": True, "write": True,
               "admin": True, "hint": "Toàn quyền, kể cả Cài đặt, tài khoản AI, công cụ, người dùng"},
@@ -63,10 +63,10 @@ ADMIN_PREFIX = ("settings_", "save_settings", "license_", "llm_", "profiles_", "
                 "fb_", "app_refresh", "users_", "web_access_", "zalo_", "offer_answer",
                 "update_", "ngrok_", "srv_", "srvsetup_")  # ⬆ cập nhật app, 🌍 ngrok, 🖥 máy chủ: chỉ Quản trị
 SCREEN_PREFIX = (("fcanvas_", "fcanvas"), ("canvas_", "canvas"), ("cast_", "cast"), ("ch_", "channel"),
-                 ("content_", "content"), ("mstudio_", "mstudio"), ("mhub_", "mstudio"), ("studio_", "studio"),
+                 ("content_", "content"), ("studio_", "studio"),
                  ("hyperframes_", "studio"), ("whiteboard_", "studio"), ("transition_sound_", "studio"),
                  ("tvc_", "tvc"), ("wf_", "workflow"), ("camp_", "campaign"), ("campaign_", "campaign"),
-                 ("seedance_", "seedance"), ("adbot_", "adbot"), ("adchat_", "adbot"), ("adreq_", "adbot"),
+                 ("adbot_", "adbot"), ("adchat_", "adbot"), ("adreq_", "adbot"),
                  ("ads_", "ads"), ("post_", "posts"))
 SCREEN_EXACT = {"start_job": "create", "rerender_scene": "create", "save_scene_html": "create", "cancel_job": "create",
                 "clear_tasks": "create", "start_image_job": "images", "cancel_image_job": "images",
@@ -78,8 +78,7 @@ _CANVAS_SPEND = ("generate", "run_flow", "task_create", "task_resume", "task_par
 SPEND = {
     "start_job", "rerender_scene", "start_image_job", "cast_generate", "cast_describe", "ch_run", "ch_chat",
     "content_generate", "content_from_link", "studio_start", "studio_resume_all", "studio_analyze_video",
-    "studio_kind_from_video", "mstudio_start", "mstudio_resume_all", "mstudio_analyze_video", "mhub_add",
-    "mhub_approve", "mhub_script", "mhub_ladi_scripts", "mhub_sample_scripts", "mhub_resume", "seedance_action",
+    "studio_kind_from_video",
     "tvc_chat_send", "tvc_auto_start", "campaign_create", "campaign_resume", "campaign_rerun_from", "campaign_redraw",
     "campaign_remake_video", "campaign_rewrite_content", "campaign_pick_idea", "campaign_answer", "wf_run",
     "wf_run_node", "wf_test_plan", "adbot_chat", "adchat_send",
@@ -89,16 +88,15 @@ PUBLISH = {"fb_post", "post_publish", "post_publish_now", "post_schedule", "camp
            "ads_set_status", "ads_set_budget", "adbot_submit", "adbot_approve", "adreq_execute", "canvas_approve",
            "fcanvas_approve", "wf_approve"}
 FB_SELF = {"fbme_connect", "fbme_reload", "fbme_logout"}  # 📣 người dùng web tự kết nối Facebook của mình
-CANCEL = {"system_cancel", "cancel_job", "cancel_image_job", "studio_cancel", "mstudio_cancel", "campaign_cancel",
-          "wf_cancel", "cast_cancel", "canvas_task_cancel", "fcanvas_task_cancel", "mhub_post_cancel"}
+CANCEL = {"system_cancel", "cancel_job", "cancel_image_job", "studio_cancel", "campaign_cancel",
+          "wf_cancel", "cast_cancel", "canvas_task_cancel", "fcanvas_task_cancel"}
 
 # ------------------------------------------------------------------ thao tác trong màn
 # Quyền mỗi màn = có dùng màn (xem) + các thao tác: edit (tạo & sửa), spend (tạo bằng AI, tốn lượt), publish (đăng / QC).
 # Lưu: screens = None (theo vai trò) | [màn…] (bản cũ: thao tác theo vai trò) | {màn: [thao tác…]} (phân chi tiết).
 ACTIONS = {"edit": "Tạo & sửa", "spend": "Tạo bằng AI (tốn lượt)", "publish": "Đăng bài / Quảng cáo"}
 # lệnh có tiền tố cấu hình nhưng là chức năng NGAY TRONG màn làm việc → tính theo màn đó (thao tác "edit")
-ADMIN_IN_SCREEN = {"browser_login": "seedance", "zalo_send_claude": "adbot"}
-SEEDANCE_LOGIN = ("dola_browser", "doubao_browser")  # browser_login từ màn Seedance chỉ mở đăng nhập các trang này
+ADMIN_IN_SCREEN = {"zalo_send_claude": "adbot"}
 _applicable: dict | None = None
 
 
@@ -820,9 +818,7 @@ def check_call(u: dict | None, name: str, args: list) -> str:
         return ""
     if name in FB_SELF:  # 📣 Facebook của tôi: chỉ đụng tới Facebook của chính người này
         return "" if p["publish"] else "Cần quyền đăng bài / quảng cáo ở ít nhất 1 màn để kết nối Facebook"
-    if name == "browser_login" and not (args and args[0] in SEEDANCE_LOGIN):
-        return "Chỉ tài khoản Quản trị dùng được chức năng này"  # đăng nhập model khác = cấu hình máy chủ
-    if name in ADMIN_IN_SCREEN:  # chức năng trong màn làm việc (VD đăng nhập Dola ở Seedance)
+    if name in ADMIN_IN_SCREEN:  # chức năng trong màn làm việc (VD gửi Zalo cho Claude ở Trợ lý quảng cáo)
         scr = ADMIN_IN_SCREEN[name]
     elif is_admin_only(name):
         return "" if name in ADMIN_READ_OK else "Chỉ tài khoản Quản trị dùng được chức năng này"

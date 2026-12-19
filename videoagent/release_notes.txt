@@ -1,5 +1,5 @@
-﻿- Sửa: Trợ lý TVC không còn điều khiển Chrome / tài khoản ngoài app (Claude in Chrome "Browser 1", chrome-devtools, playwright…). Chỉ dùng profile trình duyệt đã đăng nhập trong app; không đăng xuất, đổi tài khoản hay hỏi mật khẩu.
-- Claude CLI của app dùng thư mục cấu hình riêng (không nạp extension / plugin của Windows). CẦN đăng nhập Claude lại 1 lần: Cài đặt → 🖥 Máy chủ → Đăng nhập Claude (trên máy chủ).
-- Chế độ Máy chủ (chỉ dùng Web): Giao diện Web + ngrok tự bật khi app chạy; nút ✕ chỉ thu nhỏ; Cài đặt → 🖥 Máy chủ: tự chạy khi đăng nhập Windows + tự mở lại khi app thoát bất thường, không cho máy ngủ, tệp thoát Remote Desktop giữ phiên, tắt máy chủ.
-- Nút 🖥 Máy chủ trên Web (Quản trị): phiên bản, tác vụ, Claude, ổ đĩa, đăng nhập từng profile model (tự kiểm tra mỗi 60 phút, không tốn lượt, báo khi bị đăng xuất), Chrome đang mở.
-- Quản trị quản lý Người dùng ngay trên Web.
+﻿- Gọn lại chỉ còn 4 model chính: ChatGPT, Gemini, Grok, Claude. Đã bỏ hẳn Muse (Studio Muse AI, muse-cli), Qwen, Dola / Doubao (Seedance Studio) và Google Flow.
+- Cài đặt, workflow, bảng Canvas cũ đang dùng model đã bỏ tự chuyển: ảnh / chữ → ChatGPT, video → Grok (khối Google Flow cũ thành khối Video Grok).
+- Trợ lý TVC: clip nói luôn làm bằng Grok trên trình duyệt máy chủ (bỏ tuỳ chọn Muse).
+- Khối Hậu kỳ video (Workflow / Canvas): chọn Claude, ChatGPT, Gemini hoặc Grok (mặc định Claude).
+- Template "TVC quảng cáo phân bón" dùng ChatGPT + Grok.

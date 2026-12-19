@@ -1,6 +1,5 @@
 """Tiến trình chung của hệ thống (nút ⏳ trên thanh tiêu đề): gom mọi tác vụ đang chạy / đang chờ / vừa xong của các màn
-— Tạo video, Tạo ảnh, Studio, Studio Muse, Chiến dịch, Workflow, Nhân vật & Layout, Studio Muse AI (hàng đợi Muse, video
-kịch bản, hậu kỳ), Seedance. Chỉ đọc trạng thái trong bộ nhớ (không đọc đĩa) để gọi thường xuyên vẫn nhẹ."""
+— Tạo video, Tạo ảnh, Studio, Chiến dịch, Workflow, Canvas, Nhân vật & Layout, bài đăng lên lịch. Chỉ đọc trạng thái trong bộ nhớ (không đọc đĩa) để gọi thường xuyên vẫn nhẹ."""
 from __future__ import annotations
 
 import time
@@ -14,15 +13,10 @@ RECENT_MS = 6 * 3600 * 1000  # chỉ lấy tác vụ kết thúc trong 6 giờ q
 
 # trạng thái riêng của từng nguồn → nhóm chung: running | queued | done | failed | cancelled
 _POOL = {"queued": "queued", "running": "running", "done": "done", "error": "failed", "cancelled": "cancelled"}
-_HUB = {"queued": "queued", "waiting": "queued", "review": "queued", "processing": "running",
-        "succeeded": "done", "failed": "failed", "cancelled": "cancelled"}
-_HUB_TEXT = {"waiting": "Chờ storyboard", "review": "Chờ duyệt storyboard", "queued": "Chờ tài khoản Muse rảnh"}
-_GROUP = {"running": "running", "finishing": "running", "done": "done", "failed": "failed", "cancelled": "cancelled"}
-_POST = {"queued": "queued", "running": "running", "done": "done", "failed": "failed", "cancelled": "cancelled"}
 
 
 def _ms(value) -> int:
-    """created_at của TaskPool là chuỗi ISO, của Muse là mili-giây → đổi hết về mili-giây."""
+    """created_at chuỗi ISO hoặc mili-giây → mili-giây."""
     if isinstance(value, (int, float)):
         return int(value)
     try:
@@ -82,7 +76,7 @@ class SystemApi:
                           "npm_pkg": cli_chat.NPM_PKG.get(site, ""), "can_login": site in cli_chat.LOGIN_ARGS}
                          for site in (cli_chat.ONLY_CLI,)], fallback=settings.get("llm_cli_fallback", True) is not False,
                    node=cli_install.node_status(), job=cli_install.job(),
-                   python=cli_install.python_status(bool(refresh)),  # cài muse-cli cần Python 3.10+ / uv / pipx
+                   python=cli_install.python_status(bool(refresh)),  # Python 3.10+ trên máy
                    grok_key=bool(cli_chat.grok_key()))  # Cài đặt / GROK_API_KEY / ~/.grok/user-settings.json
 
     def _settings_locked(self) -> dict | None:
@@ -100,7 +94,7 @@ class SystemApi:
         return _ok(node=cli_install.node_status())
 
     def llm_cli_install(self, site: str, action: str = "install") -> dict:
-        """⬇ Cài / ⟳ cập nhật CLI (npm; muse-cli: uv / pipx / pip) hoặc Node.js / Python (action="node" / "python") — chạy nền."""
+        """⬇ Cài / ⟳ cập nhật CLI (npm) hoặc Node.js / Python (action="node" / "python") — chạy nền."""
         from ..llm import cli_install
 
         locked = self._settings_locked()
@@ -138,49 +132,6 @@ class SystemApi:
             return _ok(**cli_install.login(str(site or "")))
         except (RuntimeError, OSError) as exc:
             return {"ok": False, "error": str(exc)}
-
-    def llm_muse_login(self, method: str, cookie: str = "") -> dict:
-        """🔑 Đăng nhập muse-cli = ghi file cookie: method "profile" (lấy từ profile Muse của app — giao diện hỏi xác nhận
-        trước) | "paste" (cookie người dùng dán). Không trả cookie về giao diện. Xong → `muse-cli status` (không gửi tin)."""
-        from ..config import settings
-        from ..llm import cli_chat, muse_cli
-        from ..llm.base import LLMError
-
-        locked = self._settings_locked()
-        if locked:
-            return locked
-        try:
-            if method == "profile":
-                pairs = muse_cli.cookies_from_profile(settings.get("browser_channel") or "")
-            elif method == "paste":
-                pairs = muse_cli.parse_cookies(cookie)
-            else:
-                return {"ok": False, "error": "Cách đăng nhập không hợp lệ"}
-            state = muse_cli.save_cookies(pairs)
-        except LLMError as exc:
-            return {"ok": False, "error": str(exc)}
-        except Exception as exc:  # noqa: BLE001 — profile bận / trình duyệt lỗi
-            return {"ok": False, "error": f"Không lấy được đăng nhập: {str(exc)[:200]}"}
-        with cli_chat._status_lock:
-            cli_chat._status_cache.pop("muse", None)
-        check = self._muse_check()
-        return _ok(login=state, check=check)
-
-    def _muse_check(self) -> dict:
-        from ..llm import cli_chat, muse_cli
-        from ..llm.base import LLMError
-
-        path = cli_chat.which("muse")
-        if not path:
-            return {"ok": False, "error": "Chưa cài muse-cli"}
-        try:
-            return muse_cli.check(path)
-        except LLMError as exc:
-            return {"ok": False, "error": str(exc)}
-
-    def llm_muse_check(self) -> dict:
-        """Kiểm tra muse-cli đã đăng nhập (`muse-cli status`: đọc danh tính / số phiên — không gửi tin, không hỏi model)."""
-        return _ok(check=self._muse_check())
 
     def llm_cli_quota_clear(self, site: str) -> dict:
         """⏳ Bỏ trạng thái "CLI hết lượt" (đã nạp thêm credit / đổi tài khoản) → lượt sau thử lại CLI."""
@@ -226,18 +177,8 @@ class SystemApi:
     def _results(self, item: dict) -> None:
         """Gắn kết quả + cách mở thư mục cho tác vụ đã xong (chỉ gọi cho ≤ RECENT mục — có đọc đĩa)."""
         src, raw = item["source"], item.pop("_raw", None)
-        if src in ("mhub", "mgroup"):
-            res = self._file_results(raw)
-            item["results"] = res
-            if res:
-                item["folder"] = {"api": "mhub_open", "args": [res[0]["path"]]}
-        elif src == "post":
+        if src == "post":
             item["results"] = []
-        elif src == "mpost":
-            res = self._file_results([raw] if raw else [])
-            item["results"] = res
-            if res:
-                item["folder"] = {"api": "open_video_folder", "args": [Path(res[0]["path"]).parent.name]}
         else:
             item["results"] = _pool_results(raw)
             rid = raw.get("id") if isinstance(raw, dict) else ""
@@ -253,7 +194,6 @@ class SystemApi:
         return [("video", "Tạo video", "create", self._runner.pool),
                 ("image", "Tạo hình ảnh", "images", self._images.pool),
                 ("studio", "Studio", "studio", self._studio.pool),
-                ("mstudio", "Studio Muse", "mstudio", self._studio_muse.pool),
                 ("campaign", "Chiến dịch", "camp-list", self._campaigns.pool),
                 ("workflow", "Workflow", "wf-list", self._workflows.pool),
                 ("canvas", "Canvas", "canvas", self._canvas.pool),  # lượt chạy / khối Canvas xong, lỗi → 🔔 thông báo
@@ -267,40 +207,6 @@ class SystemApi:
                               "status": _POOL.get(t.get("status"), "running"), "pct": float(t.get("pct") or 0),
                               "text": t.get("error") or t.get("status_text") or "", "created": _ms(t.get("created_at")),
                               "started": 0, "cancel": True, "_raw": t.get("result"), "owner": t.get("owner") or ""})
-        hub = self._muse_hub
-        with hub._lock:  # hàng đợi Muse: task video / ảnh (task của video kịch bản cũng nằm ở đây)
-            tasks = [dict(t) for t in hub.tasks]
-            groups = [dict(g) for g in hub.groups]
-        for t in tasks:
-            status = _HUB.get(t.get("status"), "queued")
-            log = t.get("log") or []
-            text = t.get("error") or (log[-1][9:] if status == "running" and log else _HUB_TEXT.get(t.get("status"), ""))
-            items.append({"source": "mhub", "label": "Studio Muse AI", "view": "mstudio", "tab": "progress", "id": t["id"],
-                          "title": f"{'🎬' if t.get('kind') == 'video' else '🖼'} {_first_line(t.get('prompt'))}",
-                          "status": status, "pct": 0, "text": text, "created": _ms(t.get("created_at")),
-                          "started": int(t.get("started_at") or 0), "finished": int(t.get("finished_at") or 0),
-                          "cancel": status in ("queued", "running"), "grouped": bool(t.get("group")), "owner": t.get("owner") or "",
-                          "_raw": t.get("files") or []})
-        for g in groups:  # video từ Kịch bản / LadiPage / Video mẫu — gom nhiều task + ghép
-            status = _GROUP.get(g.get("status"), "running")
-            items.append({"source": "mgroup", "label": "Muse · Kịch bản", "view": "mstudio", "tab": "script", "id": g["id"],
-                          "title": f"🎞 {_first_line(g.get('title'))}", "status": status, "pct": 0,
-                          "text": g.get("error") or ("Đang ghép các đoạn…" if g.get("status") == "finishing" else ""),
-                          "created": _ms(g.get("created_at")), "started": 0, "finished": int(g.get("finished_at") or 0),
-                          "cancel": False, "_raw": g.get("outputs") or [], "owner": g.get("owner") or ""})
-        for j in list(self._muse_post.jobs.values()):  # tab Hậu kỳ
-            status = _POST.get(j.get("status"), "running")
-            items.append({"source": "mpost", "label": "Muse · Hậu kỳ", "view": "mstudio", "tab": "post", "id": j["id"],
-                          "title": f"✂ {j.get('name') or 'Hậu kỳ'}", "status": status, "pct": float(j.get("pct") or 0),
-                          "text": j.get("error") or j.get("stage") or "", "created": _ms(j.get("created_at")),
-                          "started": 0, "cancel": status in ("queued", "running"), "_raw": j.get("path") or "",
-                          "owner": j.get("owner") or ""})
-        if self._seedance.running:  # Seedance chạy theo lô — 1 dòng tổng
-            items.append({"source": "seedance", "label": "Seedance", "view": "seedance", "id": "seedance",
-                          "title": "Seedance — đang gửi / tải video", "status": "running", "pct": 0,
-                          "text": f"{len(self._seedance.workers)} luồng đang chạy", "created": 0, "started": 0,
-                          "cancel": False})
-
         items += self._post_items()
         now = int(time.time() * 1000)
         active = [i for i in items if i["status"] in ("running", "queued")]
@@ -348,12 +254,6 @@ class SystemApi:
         pools = {src: pool for src, _, _, pool in self._pools()}
         if source in pools:
             return _ok(cancelled=pools[source].cancel(str(item_id)))
-        if source == "mhub":
-            self._muse_hub.task_action([str(item_id)], "cancel")
-            return _ok(cancelled=1)
-        if source == "mpost":
-            self._muse_post.cancel(str(item_id))
-            return _ok(cancelled=1)
         if source == "post":  # bài lên lịch → huỷ lịch (bài về Nháp, vẫn giữ trong Quản lý bài đăng)
             from ..posts import PostError
 

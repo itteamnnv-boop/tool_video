@@ -2,7 +2,7 @@
 #   1) PyInstaller (onedir) → dist\VideoAgent\VideoAgent.exe
 #   2) Inno Setup → dist\installer\VideoAgent-Setup-<phiên bản>.exe (bộ cài cho máy khác)
 # Dữ liệu người dùng (profile trình duyệt, tài khoản, cài đặt, token) nằm ở %APPDATA%\VideoAgent — KHÔNG đóng gói:
-# máy cài mới phải đăng nhập lại các tài khoản trình duyệt (Muse, ChatGPT, Grok, Gemini…) và Facebook.
+# máy cài mới phải đăng nhập lại các tài khoản trình duyệt (ChatGPT, Gemini, Grok, Claude) và Facebook.
 # Tuỳ chọn: .\build.ps1 -SkipInstaller  (chỉ build thư mục dist\VideoAgent)
 param([switch]$SkipInstaller)
 $ErrorActionPreference = "Stop"

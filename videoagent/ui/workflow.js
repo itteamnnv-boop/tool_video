@@ -681,7 +681,7 @@
         ${box(t.steps.length + 1, 'main', 'Tạo video', `${esc((m.video_engines[vEng] || {}).name || vEng)} · ${esc(t.options.aspect || cfg.aspect)} · ${esc(cfg.duration)} · ${esc(cfg.resolution)}`,
           videoIns, cfg.prompt_override || (videoRef ? t.video_prompt : t.prompt), !!cfg.prompt_override)}
         ${t.video_prompt ? `<small class="muted">${videoRef ? '🎞 Đang dùng prompt cho VIDEO tham chiếu (gửi nguyên video cho model).'
-          : 'Chọn video ở ô tham chiếu (model Grok / Dola) để dùng prompt bám sát chuyển động của video.'}</small>` : ''}
+          : 'Chọn video ở ô tham chiếu (model Grok) để dùng prompt bám sát chuyển động của video.'}</small>` : ''}
         <small class="muted">Phần <mark>tô màu</mark> là thông tin bạn nhập. Cuối prompt app tự thêm câu mô tả vai trò từng ảnh/video theo thứ tự gửi.</small></div>`;
     }
     if (f.type === 'template_files') {
@@ -821,7 +821,7 @@
             : '<div class="wf-issue ok">✓ Không có lỗi — bấm ▶ Chạy</div>'}</div>
         <div class="wf-insp-sec"><small>CÁCH DÙNG</small><ol class="wf-guide">
           <li><b>Thiết kế:</b> kéo block vào canvas; kéo từ cổng ra (phải) sang cổng vào (trái) để nối.</li>
-          <li><b>Cấu hình AI:</b> chọn block → chọn model (Grok, Veo, Seedance, Claude…), viết prompt.</li>
+          <li><b>Cấu hình AI:</b> chọn block → chọn model (ChatGPT, Gemini, Grok, Claude), viết prompt.</li>
           <li><b>Chạy:</b> bấm ▶ Chạy — các block chạy lần lượt theo dây; theo dõi ở khay dưới.</li>
           <li><b>Tái sử dụng:</b> bật “Hỏi lại khi chạy” ở block đầu vào → mỗi lần chỉ đổi input.</li></ol></div>`;
     }

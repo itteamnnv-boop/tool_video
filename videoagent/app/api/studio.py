@@ -1,21 +1,9 @@
-"""API · Studio (ý tưởng → storyboard → cảnh → video) + Studio Muse AI (mstudio_*), whiteboard, SRT."""
+"""API · Studio (ý tưởng → storyboard → cảnh → video), whiteboard, SRT."""
 import webview
 
 from ..config import settings
 
 from .common import _fail, _ok, log
-
-
-class _MuseStudioView:
-    """Api nhìn qua Studio Muse AI: mọi thuộc tính lấy từ Api, riêng _studio là runner Muse — dùng lại nguyên các
-    hàm studio_* cho màn Studio Muse AI (không đổi trạng thái chung, an toàn khi nhiều luồng gọi cùng lúc)."""
-
-    def __init__(self, api) -> None:
-        self._api = api
-        self._studio = api._studio_muse
-
-    def __getattr__(self, name):
-        return getattr(self._api, name)
 
 
 class StudioApi:
@@ -283,79 +271,3 @@ class StudioApi:
 
     def studio_delete(self, pid: str) -> dict:
         return self._st("deleted", lambda: self._studio.delete(pid) or True)
-
-    # ---------------------------------------------------------------------- Studio Muse AI (mstudio_*)
-    # Như studio_* nhưng chạy qua runner Muse (_studio_muse) — mọi bước chỉ dùng Muse.
-    def _mstudio(self, name: str, *args, **kwargs):
-        if name == "analyze_video":  # video tham khảo cũng do Muse phân tích
-            args = (args[0] if args else kwargs.pop("source", ""), "muse_browser", *args[2:])
-            kwargs.pop("model", None)
-        return getattr(StudioApi, f"studio_{name}")(_MuseStudioView(self), *args, **kwargs)
-
-    def mstudio_meta(self, *args, **kwargs):
-        """Studio Muse AI — như studio_meta, mọi bước chỉ dùng Muse."""
-        return self._mstudio("meta", *args, **kwargs)
-
-    def mstudio_ref_thumbs(self, *args, **kwargs):
-        """Studio Muse AI — như studio_ref_thumbs."""
-        return self._mstudio("ref_thumbs", *args, **kwargs)
-
-    def mstudio_live_preview(self, *args, **kwargs):
-        """Studio Muse AI — như studio_live_preview."""
-        return self._mstudio("live_preview", *args, **kwargs)
-
-    def mstudio_list(self, *args, **kwargs):
-        """Studio Muse AI — như studio_list, mọi bước chỉ dùng Muse."""
-        return self._mstudio("list", *args, **kwargs)
-
-    def mstudio_get(self, *args, **kwargs):
-        """Studio Muse AI — như studio_get, mọi bước chỉ dùng Muse."""
-        return self._mstudio("get", *args, **kwargs)
-
-    def mstudio_create(self, *args, **kwargs):
-        """Studio Muse AI — như studio_create, mọi bước chỉ dùng Muse."""
-        return self._mstudio("create", *args, **kwargs)
-
-    def mstudio_create_batch(self, *args, **kwargs):
-        """Studio Muse AI — như studio_create_batch, mọi bước chỉ dùng Muse."""
-        return self._mstudio("create_batch", *args, **kwargs)
-
-    def mstudio_resume_all(self, *args, **kwargs):
-        """Studio Muse AI — như studio_resume_all, mọi bước chỉ dùng Muse."""
-        return self._mstudio("resume_all", *args, **kwargs)
-
-    def mstudio_voice_preview(self, *args, **kwargs):
-        """Studio Muse AI — như studio_voice_preview, mọi bước chỉ dùng Muse."""
-        return self._mstudio("voice_preview", *args, **kwargs)
-
-    def mstudio_logs(self, *args, **kwargs):
-        """Studio Muse AI — như studio_logs, mọi bước chỉ dùng Muse."""
-        return self._mstudio("logs", *args, **kwargs)
-
-    def mstudio_analyze_video(self, *args, **kwargs):
-        """Studio Muse AI — như studio_analyze_video, mọi bước chỉ dùng Muse."""
-        return self._mstudio("analyze_video", *args, **kwargs)
-
-    def mstudio_clone(self, *args, **kwargs):
-        """Studio Muse AI — như studio_clone, mọi bước chỉ dùng Muse."""
-        return self._mstudio("clone", *args, **kwargs)
-
-    def mstudio_set_logo(self, *args, **kwargs):
-        """Studio Muse AI — như studio_set_logo, mọi bước chỉ dùng Muse."""
-        return self._mstudio("set_logo", *args, **kwargs)
-
-    def mstudio_save(self, *args, **kwargs):
-        """Studio Muse AI — như studio_save, mọi bước chỉ dùng Muse."""
-        return self._mstudio("save", *args, **kwargs)
-
-    def mstudio_start(self, *args, **kwargs):
-        """Studio Muse AI — như studio_start, mọi bước chỉ dùng Muse."""
-        return self._mstudio("start", *args, **kwargs)
-
-    def mstudio_cancel(self, *args, **kwargs):
-        """Studio Muse AI — như studio_cancel, mọi bước chỉ dùng Muse."""
-        return self._mstudio("cancel", *args, **kwargs)
-
-    def mstudio_delete(self, *args, **kwargs):
-        """Studio Muse AI — như studio_delete, mọi bước chỉ dùng Muse."""
-        return self._mstudio("delete", *args, **kwargs)

@@ -1,6 +1,6 @@
 """Block "Tạo content bài viết": viết bài đăng Facebook bán hàng theo MẪU người dùng đưa, đúng thông tin sản phẩm.
 
-- Model: chat trình duyệt (ChatGPT / Gemini / Grok / Dola — dùng profile đã đăng nhập), Gemini API, Claude API, OpenAI API
+- Model: chat trình duyệt (ChatGPT / Gemini / Grok / Claude — dùng profile đã đăng nhập), Gemini API, Claude API, OpenAI API
   (mọi khoá API nhập ở màn hình Cài đặt → API & kết nối).
 - Mẫu chỉ để bắt chước bố cục, emoji, giọng văn; thông tin sản phẩm người dùng nhập là nguồn sự thật duy nhất.
 - Kiểm tra sau khi viết: giá, số điện thoại, website, địa chỉ phải có NGUYÊN VĂN; không được xuất hiện giá / số điện thoại
@@ -55,7 +55,7 @@ FIELDS = {
 VERBATIM = ("price", "hotline", "website", "address")  # phải có nguyên văn trong bài nếu người dùng nhập
 
 BROWSER_MODELS = {"chatgpt_browser": "ChatGPT", "claude_browser": "Claude", "gemini_browser": "Gemini",
-                  "grok_browser": "Grok", "dola_browser": "Dola", "muse_browser": "Muse (Meta)"}
+                  "grok_browser": "Grok"}
 CLAUDE_MODELS = ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
 OPENAI_MODELS = ("gpt-5", "gpt-5-mini")
 
@@ -240,8 +240,9 @@ def _call(model: str, prompt: str, settings, profile: str, show_browser: bool, l
             return RoleAI("content", log, lambda: None).complete(model[4:], SYSTEM, prompt)
         except CampaignError as exc:
             raise ContentError(str(exc)) from exc
-    from .llm import LLMError, make_provider
+    from .llm import LLMError, make_provider, text_model
 
+    model = text_model(model)  # model đã bỏ (Muse, Dola…) → ChatGPT
     if model not in BROWSER_MODELS and model != "gemini_api":
         raise ContentError("Model không hợp lệ")
     try:
@@ -327,11 +328,11 @@ def from_link(url: str, model: str, settings, *, profile: str = "", show_browser
     """Đọc trang sản phẩm (LadiPage / web bán hàng) → model trích các ô thông tin sản phẩm → điền form.
     Giá / số điện thoại / website / địa chỉ phải có thật trên trang, không khớp thì bỏ (không để model bịa)."""
     from .llm.base import extract_json
-    from .muse_script import ScriptError, fetch_ladi
+    from .web_page import PageError, fetch_ladi
 
     try:
         page = fetch_ladi(url)
-    except ScriptError as exc:
+    except PageError as exc:
         raise ContentError(str(exc)) from exc
     if len(page["text"].strip()) < 40:
         raise ContentError("Trang gần như không có chữ (có thể dựng bằng JavaScript / ảnh) — hãy nhập tay")

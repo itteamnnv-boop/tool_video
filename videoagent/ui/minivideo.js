@@ -12,13 +12,11 @@
   const shown = el => el.isConnected && el.getClientRects().length > 0 && !el.closest('.hidden');
   const where = () => ({
     view: typeof state !== 'undefined' ? state.view : '',
-    tab: (document.querySelector('.mh-tab.on') || {}).dataset?.tab || '',
   });
   const label = from => {
     const item = from.view && document.querySelector(`.sb-item[data-view="${from.view}"]`);
     const name = item ? item.textContent.replace(/\s+/g, ' ').trim() : 'màn trước';
-    const tab = from.view === 'mstudio' && from.tab ? document.querySelector(`.mh-tab[data-tab="${from.tab}"]`) : null;
-    return tab ? `${name} · ${tab.textContent.trim()}` : name;
+    return name;
   };
 
   function track(el) {
@@ -34,7 +32,7 @@
     if (el.ended || (el.paused && el.isConnected)) return untrack();  // người dùng tự dừng / xem hết
     if (shown(el)) return;
     const now = where();
-    if (now.view !== cur.from.view || now.tab !== cur.from.tab) return popOut(el, cur.from);  // đã sang màn / tab khác
+    if (now.view !== cur.from.view) return popOut(el, cur.from);  // đã sang màn khác
     // vẫn ở màn cũ: LUÔN dừng video cũ trước (video chỉ bị ẩn vẫn phát tiếng — không còn nút nào để tắt)
     const src = el.currentSrc || el.src, time = el.currentTime;
     const detached = !el.isConnected;
@@ -96,7 +94,7 @@
   }
 
   function goBack(from, time, src) {
-    openScreen(from.view, from.tab);
+    openScreen(from.view);
     setTimeout(() => {
       // video gốc còn trên màn (vd. trình xem Kết quả) → đóng khung nổi, phát tiếp đúng chỗ; không còn (trình xem đã đóng,
       // màn vẽ lại) → giữ khung nổi phát tiếp
@@ -152,16 +150,11 @@
     if (watchable(el)) track(el);
   }, true);
 
-  // mở 1 màn (+ tab của Studio Muse AI). Màn Muse vẽ tab bất đồng bộ theo H.tab → đặt trước khi chuyển màn.
-  function openScreen(view, tab = '') {
+  // mở 1 màn (tab: tham số cũ, giữ để bên gọi không lỗi — các màn hiện không có tab con)
+  function openScreen(view, _tab = '') {
     if (!view || typeof navigate !== 'function') return;
-    if (view === 'mstudio' && tab && window.MH && window.MH.H) {
-      window.MH.H.tab = tab;
-      try { localStorage.setItem('va.mhub.tab', tab); } catch { /* bỏ qua */ }
-    }
+    if (!document.querySelector(`.sb-item[data-view="${view}"]`)) return;  // màn đã bỏ (VD Studio Muse AI)
     if (state.view !== view) navigate(view);
-    const b = tab && document.querySelector(`.mh-tab[data-tab="${tab}"]`);
-    if (b && !b.classList.contains('on')) b.click();
   }
 
   window.openScreen = openScreen;

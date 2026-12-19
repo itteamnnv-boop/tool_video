@@ -4,20 +4,18 @@ Mỗi nhóm tính năng 1 file (mixin), lớp Api ghép tất cả lại — JS 
   core.py — Khởi tạo, cửa sổ không viền, cài đặt, chọn file / thư mục, đăng nhập trình duyệt, giấy phép
   workflow.py — Workflow kéo thả block (wf_*)
   media.py — Tạo video / hình ảnh, hàng đợi tác vụ, thư viện video / ảnh, sửa khung cảnh HTML
-  seedance.py — Seedance Studio Pro
   profiles.py — Profile trình duyệt
   facebook.py — Fanpage Facebook + quản lý bài đăng
   ads.py — Quảng cáo Facebook + Trợ lý quảng cáo Meta
   campaign.py — Chiến dịch (phòng marketing AI) + thư viện chiến dịch
-  studio.py — Studio (ý tưởng → storyboard → cảnh → video) + Studio Muse AI (mstudio_*), whiteboard, SRT
+  studio.py — Studio (ý tưởng → storyboard → cảnh → video), whiteboard, SRT
   cast.py — Nhân vật & layout cố định
   content.py — Tạo content bài viết (quản lý + tạo, lấy thông tin từ link)
-  musehub.py — Studio Muse AI · dây chuyền (mhub_*): tài khoản, hàng đợi, tư liệu, kịch bản, LadiPage, video mẫu, hậu kỳ, thư viện
   system.py — Tiến trình chung của hệ thống (nút ⏳ trên thanh tiêu đề): system_progress / system_cancel
   canvas.py — Canvas (canvas_*): bảng node ảnh / video kiểu Kling Canvas
   channel.py — Trợ lý nuôi kênh (ch_*): Claude điều phối + chấm, model ảnh trình duyệt tạo ảnh từ tài nguyên của kênh
   mcp.py — Kết nối MCP (mcp_*): máy chủ MCP của app, quyền từng công cụ, thử gọi, nhật ký (Trợ lý Canvas đọc dữ liệu)
-  common.py — logger, _ok / _fail, _hub_call
+  common.py — logger, _ok / _fail
 """
 from .ads import AdsApi
 from .campaign import CampaignApi
@@ -30,9 +28,7 @@ from .facebook import FacebookApi
 from .mcp import McpApi
 from .mcpserver import McpServerApi
 from .media import MediaApi
-from .musehub import MuseHubApi
 from .profiles import ProfilesApi
-from .seedance import SeedanceApi
 from .studio import StudioApi
 from .setup import SetupApi
 from .system import SystemApi
@@ -45,8 +41,8 @@ from .webaccess import WebAccessApi
 from .workflow import WorkflowApi
 
 
-class Api(CoreApi, WorkflowApi, MediaApi, SeedanceApi, ProfilesApi, FacebookApi, AdsApi, CampaignApi, StudioApi,
-          CastApi, ContentApi, MuseHubApi, SystemApi, CanvasApi, ChannelApi, McpApi, TvcApi, SetupApi, McpServerApi,
+class Api(CoreApi, WorkflowApi, MediaApi, ProfilesApi, FacebookApi, AdsApi, CampaignApi, StudioApi,
+          CastApi, ContentApi, SystemApi, CanvasApi, ChannelApi, McpApi, TvcApi, SetupApi, McpServerApi,
           WebAccessApi, UsersApi, UpdateApi, NgrokApi, SrvApi):
     """Đối tượng duy nhất đưa cho pywebview (js_api)."""
 

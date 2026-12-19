@@ -1,4 +1,4 @@
-"""Chờ trang chat (ChatGPT, Gemini, Grok, Dola, Muse) tải xong file đính kèm trước khi gửi prompt.
+"""Chờ trang chat (ChatGPT, Gemini, Grok, Claude) tải xong file đính kèm trước khi gửi prompt.
 
 Ảnh xem trước hiện ngay khi chọn file (ảnh trong máy), còn việc tải lên máy chủ chạy sau — trong lúc đó trang hiện
 vòng xoay / thanh tiến trình trên ảnh và thường khoá nút Gửi. Gửi sớm thì tin nhắn bị bỏ qua hoặc mất ảnh.

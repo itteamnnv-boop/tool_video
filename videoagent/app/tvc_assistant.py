@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .util import read_json
 
-SKILL_NAMES = ("tvc-livestream-capcut", "tvc-livestream-capcut-muse")
+SKILL_NAMES = ("tvc-livestream-capcut",)  # clip nói bằng Grok (bản -muse đã bỏ: app chỉ dùng 4 model chính)
 MEDIA_EXT = (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".wav", ".mp3")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp")
 NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")

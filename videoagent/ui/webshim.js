@@ -201,19 +201,8 @@
     return Promise.resolve({ ok: true, path: a.download });
   }
 
-  // 🎵 nhạc nền Muse: "Chọn thư mục" (máy chủ) → tải tệp nhạc lên thư mục nhạc nền của mình
-  async function bgm(action, ...rest) {
-    if (action !== 'pick') return rpc('mhub_bgm', [action, ...rest]);
-    const paths = await pickFiles('audios');
-    if (!paths.length) return { ok: false, error: '' };
-    const r = await rpc('mhub_bgm_add', [paths]);
-    if (r && r.ok) say(`🎵 Đã thêm ${r.added.length} tệp nhạc nền`, 'ok');
-    return r;
-  }
-
   const SPECIAL = {
     save_srt: (text, name) => saveText(text, name, 'application/x-subrip;charset=utf-8'),
-    mhub_bgm: (action, ...rest) => bgm(action, ...rest),
     pick_files: kind => pickFiles(kind),
     // link ngoài → tab mới của trình duyệt (không mở Chrome trên máy chủ)
     open_url: url => { window.open(url, '_blank', 'noopener'); return Promise.resolve({ ok: true }); },

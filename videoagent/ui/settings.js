@@ -109,21 +109,7 @@
   }
 
   /* ------------------------------------------------------------ 🧠 model chữ: Trình duyệt hay CLI (+ cài / đăng nhập ngay) */
-  const CLI_SITE_VI = { claude: 'Claude', chatgpt: 'ChatGPT / OpenAI', gemini: 'Gemini', grok: 'Grok', muse: 'muse.ai' };
-  // muse.ai (muse-cli): đăng nhập = cookie muse.ai — lấy từ profile Muse của app hoặc dán tay; trạng thái + nút riêng
-  function museLoginHtml(c, py, busy) {
-    const lg = c.muse_login || {};
-    return `<div class="set-cli-muse">
-      ${py.ok ? '' : `<small class="warn-text">✗ Chưa có Python 3.10+ (hoặc uv / pipx) để cài muse-cli${py.version ? ` — máy đang có Python ${esc(py.version)} (quá cũ)` : ''}</small>
-        <button class="btn ghost sm" type="button" data-cli-act="python" data-cli-site="" ${busy ? 'disabled' : ''}>⬇ Cài Python</button>`}
-      <small class="${lg.logged_in ? 'ok-text' : 'muted'}">${lg.logged_in ? `✓ Đã có đăng nhập muse.ai${lg.updated ? ` (lưu ${esc(lg.updated)})` : ''}` : '✗ Chưa đăng nhập muse-cli'}</small>
-      <button class="btn ghost sm" type="button" data-muse-login="profile" ${c.installed ? '' : 'disabled'} title="Mở ẩn profile Muse của app, đọc cookie muse.ai rồi ghi cho muse-cli (không gửi tin nhắn)">🔑 Lấy từ profile Muse</button>
-      <button class="btn ghost sm" type="button" data-muse-login="paste" ${c.installed ? '' : 'disabled'} title="Dán cookie muse.ai (cần hatch_sess) copy từ DevTools">📋 Dán cookie</button>
-      <button class="btn ghost sm" type="button" data-muse-check ${c.installed && lg.logged_in ? '' : 'disabled'} title="muse-cli status — đọc danh tính, không gửi tin, không tốn lượt">✓ Kiểm tra</button>
-      <div class="set-cli-paste hidden"><textarea rows="2" autocomplete="off" spellcheck="false" placeholder="hatch_sess=…; cookie_khac=…  (hoặc {&quot;hatch_sess&quot;: &quot;…&quot;})"></textarea>
-        <button class="btn primary sm" type="button" data-muse-save>Lưu cookie</button></div>
-      <small class="muted">muse-cli là công cụ cộng đồng (không chính thức của Meta), có thể hỏng khi muse.ai đổi giao thức → lượt đó tự chạy bằng trình duyệt. Cookie lưu ở <code>${esc(lg.file || '~/.config/muse-cli/cookies.txt')}</code>, không gửi đi đâu khác.</small></div>`;
-  }
+  const CLI_SITE_VI = { claude: 'Claude', chatgpt: 'ChatGPT / OpenAI', gemini: 'Gemini', grok: 'Grok' };
   let cliPoll = null;
   async function renderCliBox(refresh) {
     const box = $('#setCliBox');
@@ -139,8 +125,7 @@
       : `<small class="warn-text">✗ Chưa có Node.js / npm — cần để cài Claude Code CLI</small>
          <button class="btn ghost sm" type="button" data-cli-act="node" data-cli-site="" ${busy ? 'disabled' : ''}>⬇ Cài Node.js${nd.winget ? '' : ' (mở trang tải)'}</button>`}</div>
       <div class="set-cli-rows">${res.clis.map(c => {
-        const py = res.python || {};
-        const needNpm = (!!c.npm_pkg && !nd.npm) || (c.site === 'muse' && !py.ok);
+        const needNpm = !!c.npm_pkg && !nd.npm;
         const mode = keep[c.site] || c.mode;
         return `<div class="set-cli-row" data-cli-row="${esc(c.site)}">
         <b>${esc(CLI_SITE_VI[c.site] || c.site)}</b>
@@ -148,13 +133,12 @@
         <small class="${mode === 'cli' ? 'ok-text' : 'muted'}" title="${esc(c.login)}">${mode === 'cli' ? '🧠 CLI (cố định)' : '🌐 Trình duyệt (cố định)'}</small>
         <span class="set-cli-btns">
           ${c.installed ? `<button class="btn ghost sm" type="button" data-cli-act="update" data-cli-site="${esc(c.site)}" ${busy ? 'disabled' : ''} title="Cập nhật lên bản mới nhất">⟳ Cập nhật</button>`
-            : `<button class="btn primary sm" type="button" data-cli-act="install" data-cli-site="${esc(c.site)}" ${busy || needNpm ? 'disabled' : ''} title="${needNpm ? (c.site === 'muse' ? 'Cài Python trước' : 'Cài Node.js trước') : esc(c.install)}">⬇ Cài</button>`}
+            : `<button class="btn primary sm" type="button" data-cli-act="install" data-cli-site="${esc(c.site)}" ${busy || needNpm ? 'disabled' : ''} title="${needNpm ? 'Cài Node.js trước' : esc(c.install)}">⬇ Cài</button>`}
           ${c.can_login ? `<button class="btn ghost sm" type="button" data-cli-login="${esc(c.site)}" ${c.installed ? '' : 'disabled'} title="Mở cửa sổ Terminal để đăng nhập">🔑 Đăng nhập</button>` : ''}
           <button class="btn ghost sm" type="button" data-cli-test="${esc(c.site)}" ${c.installed ? '' : 'disabled'} title="Gửi 1 câu rất ngắn để kiểm tra CLI chạy + đã đăng nhập (tốn 1 lượt)">Thử</button></span>
         ${c.quota ? `<small class="warn-text set-cli-note" title="${esc(c.quota.msg || '')}">⏳ CLI hết lượt / hết credit đến ${esc(c.quota.until)} — việc chữ của hãng này đang tự chạy bằng trình duyệt
           <button class="btn ghost sm" type="button" data-cli-quota="${esc(c.site)}" title="Đã nạp thêm credit / đổi tài khoản → thử lại CLI ngay">↻ Thử lại CLI</button></small>` : ''}
-        <small class="muted set-cli-note">${c.images ? 'Nhận được ảnh đính kèm' : 'Chưa nhận ảnh — lượt có ảnh chạy bằng trình duyệt'} · ${c.installed ? `Đăng nhập: ${esc(c.login)}` : `Lệnh cài: <code>${esc(c.install)}</code>`}${c.site === 'muse' ? ' · chỉ việc chữ, mỗi lượt 1 cuộc trò chuyện mới (tạo ảnh / video Muse vẫn qua trình duyệt)' : ''}</small>
-        ${c.site === 'muse' ? museLoginHtml(c, py, busy) : ''}
+        <small class="muted set-cli-note">${c.images ? 'Nhận được ảnh đính kèm' : 'Chưa nhận ảnh — lượt có ảnh chạy bằng trình duyệt'} · ${c.installed ? `Đăng nhập: ${esc(c.login)}` : `Lệnh cài: <code>${esc(c.install)}</code>`}</small>
         ${c.site === 'grok' ? `<label class="field set-cli-key"><span>xAI API key cho Grok CLI ${res.grok_key ? '<small class="ok-text">(đã lưu)</small>' : ''}</span>
           <input id="setGrokKey" type="password" autocomplete="off" placeholder="${res.grok_key ? '•••••••• (để trống = giữ nguyên)' : 'xai-…'}" value="${esc(grokKey)}"></label>` : ''}</div>`;
       }).join('')}</div>
@@ -169,11 +153,10 @@
       b.onclick = async () => {
         const site = b.dataset.cliSite, act = b.dataset.cliAct;
         const row = res.clis.find(c => c.site === site);
-        const museCmd = act === 'update' ? 'muse-cli update' : 'uv tool install muse-cli / pipx install muse-cli / py -m pip install --user muse-cli (tuỳ máy có gì)';
         const what = act === 'node' ? 'Node.js (winget install OpenJS.NodeJS.LTS)'
           : act === 'python' ? 'Python 3.12 (winget install Python.Python.3.12)'
-          : `${row.name}${act === 'update' ? ' lên bản mới nhất' : ''}\n\nLệnh: ${site === 'muse' ? museCmd : act === 'update' && row.npm_pkg ? `npm i -g ${row.npm_pkg}@latest` : row.install}`;
-        if (!confirm(`${act === 'update' ? 'Cập nhật' : 'Cài'} ${what}\n\nChạy bằng quyền người dùng hiện tại${site === 'muse' ? ', tải gói muse-cli từ PyPI' : ', tải từ nguồn chính thức'}. Tiếp tục?`)) return;
+          : `${row.name}${act === 'update' ? ' lên bản mới nhất' : ''}\n\nLệnh: ${act === 'update' && row.npm_pkg ? `npm i -g ${row.npm_pkg}@latest` : row.install}`;
+        if (!confirm(`${act === 'update' ? 'Cập nhật' : 'Cài'} ${what}\n\nChạy bằng quyền người dùng hiện tại, tải từ nguồn chính thức. Tiếp tục?`)) return;
         const r = await api('llm_cli_install', site, act);
         if (!r || !r.ok) return toast((r && r.error) || 'Không bắt đầu được', 'error');
         if (r.job && r.job.opened) { toast(`Máy chưa có winget — đã mở trang tải ${act === 'python' ? 'Python' : 'Node.js'}`, 'warn'); return; }
@@ -191,39 +174,6 @@
     box.querySelectorAll('[data-cli-quota]').forEach(b => {
       b.onclick = async () => { await api('llm_cli_quota_clear', b.dataset.cliQuota); toast('Lượt sau sẽ thử lại CLI', 'ok'); renderCliBox(false); };
     });
-    const museDone = (r, b, label) => {
-      if (b) { b.disabled = false; b.textContent = label; }
-      if (!r || !r.ok) return toast((r && r.error) || 'muse-cli lỗi', 'error');
-      const ck = r.check || {};
-      toast(ck.ok ? `✓ muse-cli đã đăng nhập${ck.who ? ` (${ck.who})` : ''}` : `Đã lưu cookie nhưng kiểm tra chưa được: ${ck.error || ''}`, ck.ok ? 'ok' : 'warn');
-      renderCliBox(true);
-    };
-    box.querySelectorAll('[data-muse-login]').forEach(b => {
-      b.onclick = async () => {
-        if (b.dataset.museLogin === 'paste') { box.querySelector('.set-cli-paste').classList.toggle('hidden'); return; }
-        if (!confirm('Lấy đăng nhập muse.ai từ profile Muse của app cho muse-cli?\n\nApp mở ẩn profile Muse, vào muse.ai (chỉ đọc, không gửi tin nhắn), rồi ghi cookie đăng nhập vào file của muse-cli trên máy này. Bất kỳ ai dùng muse-cli trên máy đều dùng được tài khoản Muse này. Tiếp tục?')) return;
-        const label = b.textContent; b.disabled = true; b.textContent = '⏳…';
-        museDone(await api('llm_muse_login', 'profile', ''), b, label);
-      };
-    });
-    const save = box.querySelector('[data-muse-save]');
-    if (save) save.onclick = async () => {
-      const ta = box.querySelector('.set-cli-paste textarea');
-      const text = ta.value.trim();
-      if (!/hatch_sess/.test(text)) return toast('Cookie cần có hatch_sess (DevTools → Application → Cookies → muse.ai)', 'error');
-      const label = save.textContent; save.disabled = true; save.textContent = '⏳…';
-      const r = await api('llm_muse_login', 'paste', text);
-      if (r && r.ok) ta.value = '';
-      museDone(r, save, label);
-    };
-    const chk = box.querySelector('[data-muse-check]');
-    if (chk) chk.onclick = async () => {
-      const label = chk.textContent; chk.disabled = true; chk.textContent = '⏳…';
-      const r = await api('llm_muse_check');
-      chk.disabled = false; chk.textContent = label;
-      const ck = (r && r.check) || {};
-      toast(ck.ok ? `✓ muse-cli đã đăng nhập${ck.who ? ` (${ck.who})` : ''}` : (ck.error || 'muse-cli lỗi'), ck.ok ? 'ok' : 'error');
-    };
     box.querySelectorAll('[data-cli-test]').forEach(b => {
       b.onclick = async () => {
         const name = CLI_SITE_VI[b.dataset.cliTest] || b.dataset.cliTest;
@@ -344,7 +294,7 @@
       case 'models': return `<p class="hint set-first">🌐 Mọi model chạy bằng <b>trình duyệt trên máy chủ</b> (tài khoản đã đăng nhập ở Profile trình duyệt); riêng <b>Claude</b> chạy qua <b>Claude Code CLI</b>. Không dùng API key.</p>
         <div id="setModels"><p class="hint">Đang tải danh sách model…</p></div>
         <p class="hint">Cài 1 lần — Studio, Nhân vật &amp; Layout, Viết content, Chiến dịch, Trợ lý quảng cáo dùng chung bộ model này.
-          Trang đặc thù giữ lựa chọn riêng: Studio Muse AI (luôn Muse), Seedance, Workflow (từng nút). Tạo hình ảnh / Tạo video mặc định theo bộ này, vẫn đổi được từng lần.</p>`;
+          Trang đặc thù giữ lựa chọn riêng: Workflow (từng nút). Tạo hình ảnh / Tạo video mặc định theo bộ này, vẫn đổi được từng lần.</p>`;
       case 'storage': return `
         <div class="field"><span>Thư mục lưu video</span>
           <div class="inline"><input id="setOut" value="${esc(s.output_dir)}" readonly><button class="btn ghost" id="setOutPick" type="button">Chọn…</button></div></div>
@@ -364,22 +314,22 @@
           <div class="inline"><input id="setMusic" value="${esc(s.music_dir)}" readonly><button class="btn ghost" id="setMusicPick" type="button">Chọn…</button><button class="btn ghost" id="setMusicClear" type="button">Xoá</button></div></div>
         <label class="field"><span>🗣 Từ điển phát âm — tên riêng / thương hiệu giọng đọc hay đọc sai (mỗi dòng: viết = đọc). Áp cho VieNeu, giọng đọc Edge và lời thoại video; phụ đề vẫn giữ chữ gốc</span>
           <textarea id="setPronounce" rows="4" spellcheck="false" placeholder="KINGER = Kinh gơ&#10;NPK = en pê ca">${esc(s.pronounce ?? '')}</textarea></label>
-        <label class="field"><span>Khi model trình duyệt (Muse, ChatGPT…) đề xuất phương án khác thay vì tạo ảnh / video</span>
+        <label class="field"><span>Khi model trình duyệt (ChatGPT, Gemini…) đề xuất phương án khác thay vì tạo ảnh / video</span>
           <select id="setOfferMode">${opt([['ask', 'Hỏi tôi — hiện form duyệt (không trả lời sau 3 phút thì tự đồng ý)'], ['auto', 'Tự đồng ý đề xuất']], s.offer_mode || 'ask')}</select></label>`;
       case 'browser': return `
         <label class="field"><span>Cách điều khiển Chrome</span><select id="setBrowserEngine">
           ${opt([['cdp', 'Chrome thật (CDP) — ít cờ tự động hoá, khuyên dùng'], ['playwright', 'Playwright — cách cũ (có thể chạy headless)']], s.browser_engine || 'cdp')}</select></label>
-        <label class="field"><span>Trình duyệt cho Gemini / Grok / Dola Browser</span>
+        <label class="field"><span>Trình duyệt cho ChatGPT / Gemini / Grok / Claude</span>
           <select id="setChannel">${opt([['chrome', 'Google Chrome'], ['msedge', 'Microsoft Edge'], ['chromium', 'Chromium (Playwright)']], s.browser_channel)}</select></label>
         <label class="check"><input type="checkbox" id="setShowBrowser" ${s.show_browser ? 'checked' : ''}> Hiện cửa sổ Chrome khi model chạy qua trình duyệt</label>
         <label class="check"><input type="checkbox" id="setKeepAlive" ${s.browser_keepalive ? 'checked' : ''}> Giữ Chrome mở sẵn cho mỗi tài khoản (chỉ với Chrome thật)</label>
         <div class="set-cli"><div class="field"><span>🧠 Cách gọi model — cố định</span>
-          <small class="muted">ChatGPT, Gemini, Grok, Muse, Dola, Flow…: luôn chạy bằng trình duyệt trên máy chủ (chữ, ảnh, video).
+          <small class="muted">ChatGPT, Gemini, Grok: luôn chạy bằng trình duyệt trên máy chủ (chữ, ảnh, video).
             Riêng việc CHỮ của Claude chạy qua Claude Code CLI (tài khoản Claude đã đăng nhập trên máy chủ) — CLI chạy trong thư mục tạm, chỉ trả lời chữ.</small></div>
           <div id="setCliBox"><p class="hint">Đang kiểm tra CLI trên máy…</p></div>
           <label class="check"><input type="checkbox" id="setCliFallback" ${s.llm_cli_fallback !== false ? 'checked' : ''}> Claude CLI lỗi (chưa cài, chưa đăng nhập, hết lượt…) → lượt đó chạy claude.ai trên trình duyệt máy chủ</label></div>
         <details class="set-more"><summary>Giải thích</summary>
-          <p class="hint">Chrome thật giữ “vân tay” giống Chrome bạn dùng hằng ngày nên ít bị Muse, Grok, Gemini… nghi là bot; gặp lỗi thì chuyển về Playwright.
+          <p class="hint">Chrome thật giữ “vân tay” giống Chrome bạn dùng hằng ngày nên ít bị ChatGPT, Grok, Gemini… nghi là bot; gặp lỗi thì chuyển về Playwright.
             Giữ Chrome mở sẵn: lượt sau nhanh hơn, phiên đăng nhập luôn sẵn; rảnh 20 phút tự đóng, thoát app thì đóng hết (cổng gỡ lỗi chỉ trên 127.0.0.1).
             Ẩn cửa sổ: Chrome chạy ngoài màn hình, không hiện icon taskbar — cửa sổ đăng nhập luôn hiện.</p></details>`;
       case 'api': return `
@@ -414,7 +364,7 @@
         <div class="set-fbpages"><div class="field"><span>📄 Fanpage — bật “Kết nối” cho trang muốn dùng và đăng bài</span></div>
           <div id="setFbPagesSlot"></div></div>`;
       case 'zalo': return '<div id="zaloBox" class="zl-box"></div>';
-      case 'profiles': return `<p class="hint set-first">Mỗi profile là một Chrome riêng với tài khoản đăng nhập riêng. Gán profile cho model (Gemini, Grok, ChatGPT, Dola, Muse…) —
+      case 'profiles': return `<p class="hint set-first">Mỗi profile là một Chrome riêng với tài khoản đăng nhập riêng. Gán profile cho model (ChatGPT, Gemini, Grok, Claude) —
           khi tạo video / ảnh, app tự chọn profile <b>rảnh</b> của model đó, nên nhiều profile = nhiều tác vụ chạy song song.</p>
         <div id="setProfilesSlot"></div>`;
       case 'security': return SET.lockOff ? `

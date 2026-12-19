@@ -175,7 +175,7 @@ def read_user_files(folder: Path, paths: list) -> tuple[list[Path], str, list[st
     Video (claude.ai không nhận) → 1 ảnh lưới khung hình có mốc giây + dòng mô tả thời lượng / nhịp cắt cảnh."""
     from PIL import Image
 
-    from .muse_sample import read_doc
+    from .doc_reader import read_doc
 
     folder.mkdir(parents=True, exist_ok=True)
     images, docs, names, videos, left = [], [], [], {}, MAX_FILE_CHARS

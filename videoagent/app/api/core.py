@@ -52,7 +52,6 @@ PICK_TYPES = {
     "video": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
     "videos": ("Video (*.mp4;*.mov;*.webm;*.m4v)",),
     "images_multi": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp)",),
-    "seedance_images": ("Ảnh (*.png;*.jpg;*.jpeg;*.webp;*.gif;*.avif)",),
     "media": ("Ảnh và video (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v)",),
     "srt": ("Phụ đề SRT (*.srt)",),
     "skill": ("Skill Claude (*.skill;*.zip)",),
@@ -63,7 +62,7 @@ PICK_TYPES = {
     "cast_refs": ("Ảnh và ghi chú (*.png;*.jpg;*.jpeg;*.webp;*.txt;*.md)",),
     "assist": ("Ảnh video và tài liệu (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v;*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
 }
-PICK_MULTI = ("products", "images_multi", "seedance_images", "docs", "videos", "cast_refs", "assist", "audios")
+PICK_MULTI = ("products", "images_multi", "docs", "videos", "cast_refs", "assist", "audios")
 
 
 class CoreApi:
@@ -78,8 +77,6 @@ class CoreApi:
 
         offers.configure(settings, self._emit)
         self._images = ImageRunner(settings, self._license, self._emit)
-        from ..seedance.studio import Studio
-        self._seedance = Studio(settings, self._license, self._emit)
         from ..facebook import FacebookManager
         self._facebook = FacebookManager()
         from ..facebook_ads import AdsManager
@@ -119,20 +116,6 @@ class CoreApi:
         self._fcanvas.on_flow_done = lambda bid, rec: self._fcanvas_assist().after_run(bid, rec)
         self._fcanvas.on_auto_stop = lambda bid: self._fcanvas_assist().stop_auto(bid)
         self._fcanvas_scheduler = CanvasScheduler(self._fcanvas).start()
-        # Studio Muse AI: cùng chức năng Studio, dự án riêng, mọi bước chỉ dùng Muse (sự kiện mstudio_*)
-        self._studio_muse = StudioRunner(settings, self._license, self._emit, images=self._images, videos=self._runner,
-                                         variant="muse")
-        self._studio_muse.cast = self._cast
-        from ..muse_hub import MuseHub
-        self._muse_hub = MuseHub(settings, self._emit)  # Studio Muse AI: tài khoản, hàng đợi, tư liệu, thư viện
-        from ..muse_post import PostRunner
-        from ..pipeline.sfx import AUDIO_EXT
-
-        def hub_music() -> str:  # nhạc nền: thư mục nhạc của Studio Muse AI (nếu có bài) → không thì thư mục ở Cài đặt
-            folder = self._muse_hub.bgm_dir()
-            return str(folder) if any(p.suffix.lower() in AUDIO_EXT for p in folder.iterdir()) else ""
-
-        self._muse_post = PostRunner(settings, self._emit, music_dir=hub_music)  # tab Hậu kỳ của Studio Muse AI
         from ..workflow.runner import WorkflowRunner
         self._workflows = WorkflowRunner(settings, self._license, self._emit, facebook=self._facebook, ads=self._ads,
                                          studio=self._studio)

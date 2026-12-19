@@ -13,15 +13,3 @@ def _fail(exc: Exception) -> dict:
         log.error("Lỗi mã hoá ký tự: %s", exc, exc_info=exc)
     return {"ok": False, "error": str(exc)}
 
-
-# ---------------------------------------------------------------------- Studio Muse AI · dây chuyền (mhub_*)
-def _hub_call(key: str, fn, *args):
-    from ..llm.base import LLMError
-    from ..muse_hub import HubError
-    from ..muse_script import ScriptError
-    from ..studio import StudioError
-
-    try:
-        return _ok(**{key: fn(*args)})
-    except (HubError, ScriptError, LLMError, StudioError, ValueError, OSError) as exc:
-        return _fail(exc)

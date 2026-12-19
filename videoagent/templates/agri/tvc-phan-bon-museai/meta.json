@@ -1,8 +1,8 @@
 {
   "type": "ai_video",
-  "name": "Tạo TVC quảng cáo phân bón MuseAI",
-  "description": "TVC quảng cáo phân bón 2 bước: (1) ChatGPT ghép ảnh sản phẩm vào layout mong muốn thành ảnh quảng cáo hoàn chỉnh; (2) MuseAI (Meta) dựng video TVC dọc từ ảnh hoàn chỉnh đó. Cần đăng nhập ChatGPT và Muse trong Profile trình duyệt",
-  "tags": ["phân bón", "tvc", "quảng cáo", "nông nghiệp", "muse", "chatgpt", "ghép sản phẩm"],
+  "name": "Tạo TVC quảng cáo phân bón (ChatGPT + Grok)",
+  "description": "TVC quảng cáo phân bón 2 bước: (1) ChatGPT ghép ảnh sản phẩm vào layout mong muốn thành ảnh quảng cáo hoàn chỉnh; (2) Grok Imagine dựng video TVC dọc từ ảnh hoàn chỉnh đó. Cần đăng nhập ChatGPT và Grok trong Profile trình duyệt",
+  "tags": ["phân bón", "tvc", "quảng cáo", "nông nghiệp", "grok", "chatgpt", "ghép sản phẩm"],
   "options": {"aspect": "9:16", "duration": "10s", "resolution": "720p"},
   "variables": [
     {"key": "TenSanPham", "label": "Tên sản phẩm (đúng như in trên bao bì)", "default": "Phân bón BOSS 1", "required": true},
@@ -36,7 +36,7 @@
     "Text: minimal, large and readable Vietnamese; no extra logos, no watermark.",
     "Avoid: deformed hands, duplicated people, distorted product packaging, wrong or misspelled label text."
   ],
-  "video_engine": "muse_browser",
+  "video_engine": "grok_browser",
   "image_steps": [
     {
       "key": "finished",

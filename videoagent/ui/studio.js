@@ -1,15 +1,12 @@
 /* Studio — ý tưởng → storyboard (sửa được) → làm từng cảnh (ảnh khung đầu → video AI) → ghép video dài
    (dùng chung helper của app.js: $, $$, api, esc, toast, state, profileOptions, siteOf).
-   createStudioPage(CFG) tạo 1 màn: Studio (chọn model tự do) và Studio Muse AI (mọi bước dùng Muse — backend khoá model). */
+   createStudioPage(CFG) tạo màn Studio (model dùng chung ở Cài đặt → Model AI). */
 function createStudioPage(CFG) {
   'use strict';
-  const MUSE = !!CFG.muse;
-  // Studio thường: CHỈ SINH PROMPT — Tầng 1 Bible khoá → Tầng 2 Storyboard → Tầng 3 Prompt (copy / xuất ra công cụ ngoài).
-  // Studio Muse AI: giữ quy trình tạo video bằng Muse trong app.
-  const PROMPT = !MUSE;
-  const museField = label => `<div class="field"><span>${label}</span><div class="st-muse-lock" title="Studio Muse AI dùng Muse cho mọi bước">🔒 Meta · Muse AI</div></div>`;
-  // Studio thường: model lấy từ Cài đặt → Model AI (dùng chung, backend cũng ghi đè); Studio Muse AI giữ khoá Muse
-  const modelField = (label, kind, key) => (MUSE ? museField(label) : sharedModelField(label, kind, key));
+  // Studio: CHỈ SINH PROMPT — Tầng 1 Bible khoá → Tầng 2 Storyboard → Tầng 3 Prompt (copy / xuất ra công cụ ngoài).
+  const PROMPT = true;
+  // model lấy từ Cài đặt → Model AI (dùng chung, backend cũng ghi đè)
+  const modelField = (label, kind, key) => sharedModelField(label, kind, key);
   // 1 dòng gọn: model viết / ảnh / video dùng chung của dự án (bấm → Cài đặt → Model AI)
   function sharedLine(o, needImage) {
     const part = (label, kind, id) => `<span>${label} <b>${esc(sharedModelName(kind, id))}</b></span>`;
@@ -18,7 +15,7 @@ function createStudioPage(CFG) {
       <small>⚙ Model dùng chung — đổi ở Cài đặt</small></button>`;
   }
   function syncShared(o) {
-    if (MUSE || !o) return;
+    if (!o) return;
     const g = sharedModels();
     Object.assign(o, { model: g.text, text_profile: g.text_profile, image_engine: g.image, image_profile: g.image_profile,
       video_engine: g.video, video_profile: g.video_profile, post_model: g.post, post_profile: g.post_profile });
@@ -110,7 +107,7 @@ function createStudioPage(CFG) {
     const unfinished = PROMPT ? 0 : S.projects.filter(p => !p.running && !p.final_url).length;
     const live = S.projects.filter(p => p.running).length;
     return `<div class="card st-lhead">
-        <div class="st-lhead-top"><div><b class="st-ltitle">Dự án ${CFG.label}</b>${MUSE ? ' <span class="st-muse-badge">🔒 chỉ dùng Muse AI</span>' : ''} <span class="muted">${S.projects.length} dự án${live ? ` · <span class="st-live">●</span> ${live} đang chạy` : ''}</span></div>
+        <div class="st-lhead-top"><div><b class="st-ltitle">Dự án ${CFG.label}</b> <span class="muted">${S.projects.length} dự án${live ? ` · <span class="st-live">●</span> ${live} đang chạy` : ''}</span></div>
           <div class="row st-lhead-act">
             ${unfinished ? `<button class="btn ghost" data-resume-all type="button" title="Viết storyboard / làm cảnh còn thiếu / ghép cho mọi dự án chưa có video">▶ Chạy tiếp ${unfinished} dự án</button>` : ''}
             <button class="btn primary" data-new type="button">+ Dự án mới</button></div></div>
@@ -430,7 +427,7 @@ function createStudioPage(CFG) {
   function refVideoHtml(o, dis) {
     const m = S.meta;
     const rv = rvGet();
-    const model = MUSE ? 'muse_browser' : sharedModels().vision;
+    const model = sharedModels().vision;
     const sheet = rv && (rv.sheet_url || (S.cur && S.cur.ref_video_url));
     const fromVideo = o.source_mode === 'video';
     return `<div class="st-wide st-refvid ${fromVideo ? 'main' : ''}"><div class="row st-refvid-head"><b>🎬 ${fromVideo ? 'Video phân tích — nguồn kịch bản *' : 'Video tham khảo'}</b>
@@ -442,7 +439,7 @@ function createStudioPage(CFG) {
         <button class="btn ghost sm" data-rv-pick type="button" ${dis}>📁 Chọn file</button>
         <button class="btn primary sm" data-rv-go type="button" ${dis}>🔍 Phân tích</button></div>
       <div class="grid2"><label class="field"><span>Model phân tích ${VISION(model) ? '<small class="muted">· xem cả hình</small>' : '<small class="warn-text">· chỉ đọc tiêu đề / mô tả / phụ đề</small>'}</span>
-          ${MUSE ? '<div class="st-muse-lock">🔒 Meta · Muse AI</div>' : `<button type="button" class="shared-model" data-shared-models title="Model dùng chung — đổi ở Cài đặt → Model AI">🤖 ${esc(sharedModelName('text', model))}<small>⚙ đổi ở Cài đặt</small></button>`}</label>
+          <button type="button" class="shared-model" data-shared-models title="Model dùng chung — đổi ở Cài đặt → Model AI">🤖 ${esc(sharedModelName('text', model))}<small>⚙ đổi ở Cài đặt</small></button></label>
         ${fromVideo ? '' : `<label class="field"><span>Cách dùng</span><select data-opt="ref_video_mode" ${dis}>${selectOptions((m.ref_video_modes || []).map(x => [x.value, x.label]), o.ref_video_mode || 'inspire')}</select></label>`}</div>
       ${rv ? `<div class="st-refvid-res">${sheet ? `<img src="${esc(sheet)}" alt="Khung hình chính của video tham khảo">` : ''}
         <div class="st-refvid-brief"><div class="row"><b>${esc(rv.title || 'Video tham khảo')}</b><small class="muted">${Math.round(rv.duration || 0)} giây${rv.vision ? ' · đã xem hình' : ' · chỉ đọc chữ'}</small>
@@ -537,7 +534,7 @@ function createStudioPage(CFG) {
       <div class="st-audio-sw">${sw('dub', dub, 'Lồng tiếng AI (giọng đọc máy)', wb ? 'disabled' : '')}${sw('subtitles', o.subtitles, 'Phụ đề')}${sw('bgm', o.bgm, 'Nhạc nền')}</div>
       <small class="muted st-audio-hint">${wb ? 'Whiteboard luôn dùng giọng đọc AI.' : dub
         ? 'Lồng tiếng AI: app đọc lời dẫn / thoại bằng giọng bên dưới, thay tiếng của clip.'
-        : 'Tắt lồng tiếng: nhân vật nói giọng gốc ngay trong clip — cần model video có tiếng (Grok, Veo, Muse…). Clip tạo trước khi đổi → làm lại clip.'}</small>
+        : 'Tắt lồng tiếng: nhân vật nói giọng gốc ngay trong clip — cần model video có tiếng (Grok, Veo…). Clip tạo trước khi đổi → làm lại clip.'}</small>
       ${dub ? `<label class="field"><span>Giọng đọc</span><select data-opt="voice" ${dis}>${selectOptions(m.voices.map(v => [v.id, v.name]), o.voice)}</select></label>
       <label class="field"><span>Tốc độ đọc</span><select data-opt="rate" ${dis}>${selectOptions(m.rates.map(r => [r, r]), o.rate)}</select></label>` : ''}</div>`;
   }
@@ -631,8 +628,7 @@ function createStudioPage(CFG) {
       <label class="field"><span>Phong cách hình ảnh (tuỳ chọn)</span><input data-opt="style" value="${esc(o.style || '')}" placeholder="VD: điện ảnh, ánh sáng ấm, phim Hàn" ${dis}></label>
       <label class="field"><span>Tỉ lệ khung hình</span><select data-opt="aspect" ${dis} title="Áp dụng cho storyboard, ảnh khung đầu, clip và video ghép">${selectOptions((m.aspects || []).map(x => [x.value, x.label]), o.aspect || '9:16')}</select></label>
       <label class="field"><span>Chất lượng clip</span><select data-opt="quality" ${dis} title="Độ phân giải yêu cầu model video tạo — model không hỗ trợ thì tự dùng mức gần nhất">${selectOptions((m.qualities || []).map(x => [x.value, x.label]), o.quality || '720p')}</select></label>
-      ${MUSE ? museField('Model viết storyboard') : sharedLine(o, needImage)}
-      ${!needImage || !MUSE ? '' : museField('Model ảnh khung đầu')}
+      ${sharedLine(o, needImage)}
       ${o.scene_style === 'whiteboard' ? '' : `<label class="field"><span>Cỡ cảnh (nhân vật trong khung)</span><select data-opt="shot_size" ${dis}>${selectOptions((m.shot_sizes || []).map(x => [x.value, x.label]), o.shot_size || 'auto')}</select></label>
       <label class="field"><span>Góc máy</span><select data-opt="camera_angle" ${dis}>${selectOptions((m.camera_angles || []).map(x => [x.value, x.label]), o.camera_angle || 'auto')}</select></label>
       ${frameMode(o) !== 'ai' && ((o.shot_size || 'auto') !== 'auto' || (o.camera_angle || 'auto') !== 'auto') ? '<small class="muted st-wide">Khung đầu đang giữ theo layout / ảnh ⭐ — cỡ cảnh, góc máy chỉ dùng khi viết storyboard (chọn “AI tạo khung đầu” để áp dụng cả vào ảnh).</small>' : ''}`}
@@ -641,7 +637,7 @@ function createStudioPage(CFG) {
       <label class="field"><span>Chất lượng whiteboard</span><select data-opt="wb_quality" ${dis}>${selectOptions([['fast', 'Nhanh — cạnh dài 1080px'], ['hd', 'Nét — cạnh dài 1920px (~3 lần lâu hơn)']], o.wb_quality || 'fast')}</select></label>
       <label class="check"><input type="checkbox" data-opt="wb_hand" ${o.wb_hand !== false ? 'checked' : ''} ${dis}> Hiện bàn tay cầm bút</label>
       <p class="hint st-wide">Whiteboard: model ảnh vẽ line-art nền giấy kem cho từng cảnh, máy bạn dựng tay vẽ lần lượt từng ý đúng lúc lời dẫn được đọc (bộ dựng mã nguồn mở srt-whiteboard-animation — lần đầu app tự tải + cài, cần Python 3). Dùng giọng đọc AI; không cần model video.</p>`
-      : MUSE ? museField('Model video từng cảnh · 5/10s') : ''}
+      : ''}
       ${fm === 'ai' || !castNames.length ? `<label class="check st-wide"><input type="checkbox" data-opt="lock_outfit" ${o.lock_outfit !== false ? 'checked' : ''} ${dis}> Giữ nguyên trang phục nhân vật ở mọi cảnh
         <small>${o.lock_outfit !== false ? 'Khuôn mặt luôn được khoá. Tắt để trang phục đổi theo mô tả từng cảnh.' : 'Khuôn mặt vẫn khoá; trang phục đổi theo mô tả từng cảnh (làm lại ảnh khung đầu để áp dụng).'}</small></label>` : ''}
       ${vid.note ? `<p class="hint st-wide">${esc(vid.note)}</p>` : ''}`)}
@@ -671,7 +667,7 @@ function createStudioPage(CFG) {
   function newHtml() {
     const d = S.draft && !S.draft.id ? S.draft : (S.draft = { name: '', idea: '', form: { chu_de: '', thong_diep: '', thoai_mau: '' }, options: {
       ...(PROMPT ? { kind: 'story', frame_mode: 'ai' } : {}),
-      length: 60, style: '', model: MUSE ? 'muse_browser' : 'chatgpt_browser', text_profile: '', image_engine: MUSE ? 'muse_browser' : S.meta.default_image_engine,
+      length: 60, style: '', model: 'chatgpt_browser', text_profile: '', image_engine: S.meta.default_image_engine,
       image_profile: '', video_engine: 'grok_browser', video_profile: '', voice: 'vi-VN-HoaiMyNeural', rate: '+0%',
       subtitles: false, bgm: false, auto: false, flow: 'review', show_browser: false, dub: false } });  // âm thanh: mặc định tắt
     const n = ideaLines(d.idea).length;
@@ -1146,7 +1142,7 @@ function createStudioPage(CFG) {
         || `<div class="empty">${run ? 'Đang viết storyboard…' : 'Chưa có storyboard — bấm ✍ Viết storyboard (hoặc sửa ý tưởng rồi “Lưu &amp; viết lại storyboard”).'}</div>`}</div>`;
   }
 
-  // Các bước (Studio Muse AI): ① Storyboard → ② Video. Chạy liên tục (flow=auto) hoặc duyệt từng bước (review).
+  // Các bước: ① Storyboard → ② Video. Chạy liên tục (flow=auto) hoặc duyệt từng bước (review).
   function stepsHtml(p, d, run) {
     const o = d.options;
     const nb = noBoard(o);
@@ -1545,7 +1541,7 @@ function createStudioPage(CFG) {
         const label = t.textContent;
         t.disabled = true; t.textContent = '⏳ Đang phân tích… (1–3 phút)';
         const opts = (S.draft || {}).options || {};
-        const res = await api(CFG.api + 'analyze_video', src, MUSE ? 'muse_browser' : sharedModels().vision, '', !!opts.show_browser);
+        const res = await api(CFG.api + 'analyze_video', src, sharedModels().vision, '', !!opts.show_browser);
         t.disabled = false; t.textContent = label;
         if (!res.ok) return toast(res.error, 'error');
         rvSet(res.result);
@@ -2078,4 +2074,3 @@ function createStudioPage(CFG) {
 }
 
 window.StudioPage = createStudioPage({ body: '#studioBody', page: '#page-studio', api: 'studio_', label: 'Studio' });
-window.MuseStudioPage = createStudioPage({ body: '#mstudioBody', page: '#page-mstudio', api: 'mstudio_', label: 'Studio Muse AI', muse: true });

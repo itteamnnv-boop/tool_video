@@ -1,7 +1,7 @@
 """🖥 Màn hình từ xa — xem & điều khiển Chrome của MÁY CHỦ ngay trên Giao diện Web (chỉ Quản trị).
 
 Dùng khi app chạy trên máy chủ, người dùng chỉ có trình duyệt:
-  • cửa sổ đăng nhập model (ChatGPT, Grok, Gemini, Muse…) — bấm / gõ / dán / tick xác minh từ xa
+  • cửa sổ đăng nhập model (ChatGPT, Grok, Gemini, Claude) — bấm / gõ / dán / tick xác minh từ xa
   • Chrome đang chạy tác vụ bị trang đòi xác minh (Cloudflare…) — mở xem và xử lý
 
 Cách làm: Chrome của profile mở thêm cổng gỡ lỗi NỘI BỘ (127.0.0.1, ghi ở <profile>/DevToolsActivePort). Mỗi màn hình từ xa

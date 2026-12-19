@@ -7,7 +7,7 @@
   'use strict';
 
   const T = { st: null, chats: [], env: null, cfg: null, projects: [], proj: null, projName: '', browse: false, chatId: null, showCfg: false,
-    af: { show: false, meta: null, web: null, inputs: { san_pham_ten: '', link: '', shop: '', yeu_cau: '', cong_cu: 'grok', anh_nguoi_mau: [], anh_san_pham: [], anh_tu_web: false },
+    af: { show: false, meta: null, web: null, inputs: { san_pham_ten: '', link: '', shop: '', yeu_cau: '', anh_nguoi_mau: [], anh_san_pham: [], anh_tu_web: false },
       cfg: { variants: 2, threshold: 7, retries: 2, max_cost: 5, fb_page: '', fb_autopost: false } },
     showHist: (() => { try { return localStorage.getItem('tvcHistOpen') === '1'; } catch { return false; } })(), showHidden: false, ptab: 'overview', picks: {}, others: {}, pub: {}, open: new Set(), openTool: new Set(), attach: [] };
   const root = () => $('#tvcBody');
@@ -249,7 +249,6 @@
 
   function heroHtml() {
     const sug = [['🛒', 'Video livestream bán hàng', 'Làm video livestream bán hàng cho sản phẩm (mã: …), link web: …'],
-      ['✨', 'Dùng Muse thay cho Grok', 'Làm TVC livestream bằng Muse thay cho Grok cho sản phẩm …'],
       ['🎵', 'Sửa dự án đã có', 'Mở lại dự án … và đổi nhạc nền'],
       ['📣', 'Bài Facebook cho dự án', 'Tạo bài Facebook hoàn chỉnh (nội dung, poster, video) cho dự án … rồi đăng lên Fanpage'],
       ['📈', 'Gợi ý quảng cáo cho bài vừa đăng', 'Gợi ý setup quảng cáo cho bài Facebook vừa đăng của dự án … và tạo yêu cầu quảng cáo']];
@@ -506,7 +505,7 @@
         ${field('san_pham_ten', 'Sản phẩm / mã', 'VD Boss 1 Đạm Nano (ONNV162)', true)}
         ${field('link', 'Link web sản phẩm', 'https://…', false)}
         ${field('shop', 'Tên shop / hotline', 'VD Phân bón NNV · 09xx', false)}
-        <label>Clip nói bằng<select data-af="cong_cu"><option value="grok" ${i.cong_cu !== 'muse' ? 'selected' : ''}>Grok Imagine (Chrome)</option><option value="muse" ${i.cong_cu === 'muse' ? 'selected' : ''}>Muse (muse.ai)</option></select></label>
+        <label>Clip nói bằng<select disabled title="Clip nói luôn tạo bằng Grok Imagine trên trình duyệt máy chủ"><option>Grok Imagine (Chrome)</option></select></label>
         <div class="tvcc-autof-img"><span>Ảnh người mẫu <em>*</em></span><div>${imgs('nguoi_mau', i.anh_nguoi_mau)}<button class="tvcc-attach" type="button" data-af-up="nguoi_mau">📎 Chọn ảnh</button></div></div>
         <div class="tvcc-autof-img"><span>Ảnh sản phẩm ${i.anh_tu_web ? '' : '<em>*</em>'}</span><div>${imgs('san_pham', i.anh_san_pham)}<button class="tvcc-attach" type="button" data-af-up="san_pham">📎 Chọn ảnh</button>
           <button class="tvcc-attach" type="button" data-af-web ${/^https?:\/\//.test(i.link.trim()) ? '' : 'disabled'} title="Tìm ảnh sản phẩm trên trang ở ô Link web sản phẩm">🌐 Lấy từ web</button></div>

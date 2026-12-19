@@ -33,8 +33,6 @@ class MediaApi:
             return self._workflows.pool
         if kind == "studio":
             return self._studio.pool
-        if kind == "mstudio":
-            return self._studio_muse.pool
         if kind == "canvas":
             return self._canvas.pool
         return self._images.pool if kind == "image" else self._runner.pool

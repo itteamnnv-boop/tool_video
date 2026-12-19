@@ -5,7 +5,7 @@ chạy nền, mở đăng nhập, xuất báo cáo cho người hỗ trợ.
 - Mọi lệnh cài chạy bằng quyền người dùng thường, chỉ khi người dùng bấm (Cài / Cài tất cả còn thiếu — có xác nhận).
 - Báo cáo không chứa token / cookie (module này không đọc chúng; chỉ kiểm tra file đăng nhập CÓ hay không).
 - Skill TVC KHÔNG đóng gói kèm app: người dùng chọn file .skill (zip) → giải nén vào ~/.claude/skills/<tên>.
-- Dùng lại phần cài CLI có sẵn (app/llm/cli_install.py): nạp lại PATH, trạng thái Node / Python, cài muse-cli, đăng nhập.
+- Dùng lại phần cài CLI có sẵn (app/llm/cli_install.py): nạp lại PATH, trạng thái Node / Python, đăng nhập.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ BUNDLED_SKILLS = ROOT / "skills"  # skill TVC chép nguyên bản vào gói cài
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PIP_PKGS = {"pillow": "PIL", "numpy": "numpy", "scipy": "scipy", "fonttools": "fontTools", "faster-whisper": "faster_whisper"}
 CLAUDE_EXT = "fcoeoabgfenejglbffodgkkbkcdhcgfn"  # Claude in Chrome
-SKILLS = ("tvc-livestream-capcut", "tvc-livestream-capcut-muse", "video-mau-doi-nhan-vat")
+SKILLS = ("tvc-livestream-capcut", "video-mau-doi-nhan-vat")
 GROUPS = {"base": "Nền tảng", "cli": "Công cụ dòng lệnh (CLI)", "tvc": "Trợ lý TVC", "extra": "Tuỳ chọn"}
 STATES = {"ok": "Sẵn sàng", "missing": "Chưa cài", "old": "Phiên bản cũ", "login": "Chưa đăng nhập", "unknown": "Không rõ"}
 WINGET_FINE = (-1978335189, -1978335212, -1978335135)  # winget: đã cài sẵn / không có bản mới — không phải lỗi
@@ -193,13 +193,6 @@ def chk_codex(ctx) -> dict:
     return r
 
 
-def chk_muse(_ctx) -> dict:
-    from .llm import cli_chat
-
-    exe = cli_chat.which("muse")
-    return _res("ok", path=exe) if exe else _res("missing")
-
-
 def bundled_skill(name: str) -> Path | None:
     """Skill đóng gói kèm app (<app>/skills/<tên>, chép nguyên bản lúc build) — không có → None."""
     for base in (BUNDLED_SKILLS, ROOT / "assets" / "skills"):  # <app>/skills, rồi bản trong assets/skills
@@ -246,7 +239,7 @@ def remotion_dir(tvc_root) -> Path:
 
 def _remotion_template() -> Path | None:
     """Template dự án Remotion có sẵn trong skill TVC (bản đã cài ~/.claude/skills, rồi bản trong gói cài)."""
-    for name in ("tvc-livestream-capcut", "tvc-livestream-capcut-muse"):
+    for name in ("tvc-livestream-capcut",):
         for base in (Path.home() / ".claude" / "skills" / name, bundled_skill(name)):
             tpl = base / "assets" / "remotion-live-overlay" if base else None
             if tpl and (tpl / "package.json").is_file():
@@ -358,7 +351,7 @@ TOOLS = [
      "check": chk_chrome, "cmds": lambda c, a: [_winget("Google.Chrome")], "url": "https://www.google.com/chrome/"},
     {"key": "node", "group": "base", "name": "Node.js LTS + npm", "used": ["CLI", "Remotion", "Zalo"], "need": True,
      "check": chk_node, "cmds": lambda c, a: [_winget("OpenJS.NodeJS.LTS")], "url": cli_install.NODE_URL},
-    {"key": "python", "group": "base", "name": "Python 3.12", "used": ["Script skill TVC", "muse-cli"], "need": True,
+    {"key": "python", "group": "base", "name": "Python 3.12", "used": ["Script skill TVC"], "need": True,
      "check": chk_python, "cmds": lambda c, a: [_winget("Python.Python.3.12")], "url": cli_install.PY_URL},
     {"key": "pip", "group": "base", "name": "Gói Python: " + ", ".join(PIP_PKGS), "used": ["Script skill TVC"], "need": True,
      "check": chk_pip, "needs": "python",
@@ -390,7 +383,7 @@ TOOLS = [
      "need": False, "check": chk_ngrok, "cmds": lambda c, a: [_winget("Ngrok.Ngrok")], "url": "https://ngrok.com/download"},
 ]
 BY_KEY = {t["key"]: t for t in TOOLS}
-# 🌐 chỉ Claude dùng CLI; ảnh / clip của skill TVC chạy trên trình duyệt máy chủ (công cụ app) — không cần Codex / muse-cli /
+# 🌐 chỉ Claude dùng CLI; ảnh / clip của skill TVC chạy trên trình duyệt máy chủ (công cụ app) — không cần Codex /
 # Claude in Chrome
 TVC_NEEDS = {"chrome", "node", "python", "pip", "ffmpeg", "claude", "capcut_cli", "skill:tvc-livestream-capcut",
              "remotion", "capcut"}
@@ -430,7 +423,7 @@ class SetupTools:
             except Exception as exc:  # noqa: BLE001 — 1 công cụ lỗi không làm hỏng cả bảng
                 return t["key"], _res("unknown", detail=str(exc)[:200])
 
-        results = dict(one(t) for t in todo if t["key"] == "python")  # Python trước: gói pip / muse dùng kết quả
+        results = dict(one(t) for t in todo if t["key"] == "python")  # Python trước: gói pip dùng kết quả
         with ThreadPoolExecutor(max_workers=8) as pool:
             results.update(pool.map(one, [t for t in todo if t["key"] != "python"]))
         with self._lock:
@@ -506,7 +499,7 @@ class SetupTools:
                     self._job["current"] = item["key"]
                 t = BY_KEY[item["key"]]
                 ok, err = self._do(t, item["action"])
-                self.check([t["key"], "pip", "muse"] if t["key"] == "python" else [t["key"]])
+                self.check([t["key"], "pip"] if t["key"] == "python" else [t["key"]])
                 if ok and (self._status.get(t["key"]) or {}).get("state") not in ("ok", "login"):
                     ok, err = False, "Đã chạy xong nhưng kiểm tra lại vẫn chưa thấy — mở lại app hoặc xem nhật ký"
                 with self._lock:
@@ -530,7 +523,7 @@ class SetupTools:
                 return False, f"Cần “{BY_KEY[need]['name']}” trước"
         try:
             cmds = t["cmds"](self._ctx(), action)
-        except Exception as exc:  # noqa: BLE001 — VD chưa có Python cho muse-cli
+        except Exception as exc:  # noqa: BLE001 — VD chưa có Python
             return False, str(exc)
         self._log(f"▶ {t['name']}")
         for raw in cmds:

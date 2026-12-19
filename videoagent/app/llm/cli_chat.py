@@ -1,4 +1,4 @@
-"""🧠 Gọi model chữ qua CLI (Claude Code, OpenAI Codex, Gemini CLI, Grok CLI, muse-cli) thay cho trình duyệt.
+"""🧠 Gọi model chữ qua CLI (Claude Code) thay cho trình duyệt.
 
 Cài đặt → Trình duyệt → "Cách gọi model chữ": mỗi hãng chọn Trình duyệt | CLI (settings "llm_mode_<hãng>"). Khi chọn CLI,
 mọi chỗ dùng "<hãng>_browser" cho VIỆC CHỮ (make_provider) chạy qua CLI — tạo ảnh / video vẫn qua trình duyệt.
@@ -33,11 +33,8 @@ CLIS = {
     "grok": {"name": "Grok CLI (cộng đồng)", "bin": "grok", "install": "npm i -g @vibe-kit/grok-cli",
              "login": "cần xAI API key (ô bên dưới) — tính tiền theo API, không dùng tài khoản grok.com",
              "images": False},
-    # muse.ai: muse-cli (cộng đồng, Python — app/llm/muse_cli.py); đăng nhập = cookie muse.ai, mỗi lượt 1 side chat mới
-    "muse": {"name": "muse.ai CLI (muse-cli, cộng đồng)", "bin": "muse-cli", "install": "py -m pip install --user muse-cli",
-             "login": "lấy cookie đăng nhập muse.ai từ profile Muse của app hoặc dán tay (🔑 Đăng nhập)", "images": False},
 }
-# gói npm (cài / cập nhật) + lệnh đăng nhập (mở cửa sổ Terminal) — Grok dùng API key, Muse dùng cookie (không Terminal)
+# gói npm (cài / cập nhật) + lệnh đăng nhập (mở cửa sổ Terminal) — Grok dùng API key
 NPM_PKG = {"claude": "@anthropic-ai/claude-code", "chatgpt": "@openai/codex", "gemini": "@google/gemini-cli",
            "grok": "@vibe-kit/grok-cli"}
 LOGIN_ARGS = {"claude": [], "chatgpt": ["login"], "gemini": []}
@@ -135,10 +132,6 @@ def quota_info(site: str) -> dict | None:
 
 def which(site: str) -> str:
     spec = CLIS.get(site)
-    if site == "muse":
-        from . import muse_cli
-
-        return muse_cli.find()
     return (shutil.which(spec["bin"]) or "") if spec else ""
 
 
@@ -156,15 +149,11 @@ def status(site: str, refresh: bool = False) -> dict:
             out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=20, encoding="utf-8",
                                  errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             lines = (out.stdout or out.stderr or "").strip().splitlines()
-            version = lines[0][:80] if lines and (out.returncode == 0 or site != "muse") else ""
+            version = lines[0][:80] if lines and out.returncode == 0 else ""
         except (OSError, subprocess.SubprocessError):
             version = ""
     info = {"site": site, "name": spec["name"], "installed": bool(path), "path": path, "version": version,
             "install": spec["install"], "login": spec["login"], "images": spec["images"]}
-    if site == "muse":  # đã có cookie đăng nhập chưa (chỉ xem file, không gọi muse.ai)
-        from . import muse_cli
-
-        info["muse_login"] = muse_cli.cookie_state()
     with _status_lock:
         _status_cache[site] = info
     return {**info, "quota": quota_info(site)}
@@ -177,7 +166,7 @@ def mode(settings, site: str) -> str:  # noqa: ARG001 — llm_mode_* cũ trong s
     return "cli" if site == ONLY_CLI else "browser"
 
 
-CLI_SHORT = {"claude": "Claude Code", "chatgpt": "Codex", "gemini": "Gemini CLI", "grok": "Grok CLI", "muse": "muse-cli"}
+CLI_SHORT = {"claude": "Claude Code", "chatgpt": "Codex", "gemini": "Gemini CLI", "grok": "Grok CLI"}
 
 
 def via_cli(settings, site: str) -> bool:
@@ -296,18 +285,6 @@ def run(site: str, prompt: str, images=None, *, timeout_s: int = TIMEOUT_S, chec
     q = quota_info(site)
     if q:  # ⏳ đã biết hết lượt → không thử CLI, lượt này chạy bằng trình duyệt
         raise CliQuotaError(f"{spec['name']} hết lượt / hết credit đến {q['until']}")
-    if site == "muse":  # muse-cli: side chat mới mỗi lượt, đọc JSON .reply.text
-        from . import muse_cli
-
-        try:
-            return muse_cli.ask(path, prompt, timeout_s=timeout_s, check_cancel=check_cancel)
-        except CliQuotaError:
-            raise
-        except LLMError as exc:
-            if is_quota_error(str(exc)):
-                q = mark_exhausted(site, str(exc))
-                raise CliQuotaError(f"{spec['name']} hết lượt / hết credit đến {q['until']}: {exc}") from exc
-            raise
     with tempfile.TemporaryDirectory(prefix="va-cli-") as tmp:
         folder = Path(tmp)
         files = _image_files(images, folder)

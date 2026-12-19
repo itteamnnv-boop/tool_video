@@ -1,5 +1,5 @@
 """Model AI dùng chung (Cài đặt → Model AI): cài 1 lần, mọi màn hình dùng chung.
-Trang đặc thù (Studio Muse AI, Seedance, Workflow từng nút…) giữ lựa chọn riêng, không đi qua đây."""
+Trang đặc thù (Workflow từng nút…) giữ lựa chọn riêng, không đi qua đây."""
 
 # khoá tuỳ chọn dự án Studio → khoá cài đặt chung
 STUDIO_KEYS = {"model": "model_text", "text_profile": "model_text_profile",

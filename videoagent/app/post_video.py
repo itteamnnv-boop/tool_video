@@ -1,9 +1,9 @@
-"""Studio Muse AI — tab "Hậu kỳ": ghép các video người dùng chọn (thư viện / máy) + lồng tiếng AI (edge-tts) hoặc tiếng
-gốc + chuyển cảnh + âm chuyển cảnh + phụ đề + nhạc nền + Hậu kỳ AI (Muse chọn từ khoá, hiệu ứng, hook) / HyperFrames.
+"""Hậu kỳ video (khối "Hậu kỳ video" của Workflow / Canvas): ghép các video + lồng tiếng AI (edge-tts) hoặc tiếng
+gốc + chuyển cảnh + âm chuyển cảnh + phụ đề + nhạc nền + Hậu kỳ AI (model chọn từ khoá, hiệu ứng, hook) / HyperFrames.
 
 Dùng lại đúng các bước ghép của Studio (StudioRunner._assemble): mỗi clip → scenes/NN/{scene.mp4, voice.mp3} rồi
 app/pipeline/composer.compose(). Kết quả là 1 thư mục video trong thư mục lưu → hiện ở Thư viện video như video Studio.
-Chạy nền, lần lượt từng video; tiến độ + nhật ký qua sự kiện "mhub_post".
+Chạy nền, lần lượt từng video; tiến độ + nhật ký qua sự kiện "post_video".
 """
 import json
 import logging
@@ -29,9 +29,10 @@ VIDEO_EXT = {".mp4", ".mov", ".webm", ".m4v", ".mkv"}
 AUDIO_MODES = {"tts": "Lồng tiếng AI (giọng đọc máy)", "original": "Giữ tiếng gốc của clip",
                "mute": "Không lời (chỉ nhạc + âm)"}
 MAX_CLIPS = 40
-KIND = "muse_post"
-# model hậu kỳ AI / thiết kế HyperFrames (chat trình duyệt đã đăng nhập) — tab Hậu kỳ mặc định Muse, khối Canvas Claude
-POST_MODELS = {"claude_browser": "Claude", "muse_browser": "Muse", "chatgpt_browser": "ChatGPT", "gemini_browser": "Gemini"}
+KIND = "post_video"
+# model hậu kỳ AI / thiết kế HyperFrames (chat trình duyệt đã đăng nhập) — mặc định Claude
+POST_MODELS = {"claude_browser": "Claude", "chatgpt_browser": "ChatGPT", "gemini_browser": "Gemini", "grok_browser": "Grok"}
+DEFAULT_MODEL = "claude_browser"
 # kiểu hậu kỳ: như Studio + Remotion (model chỉ chọn kế hoạch dựng, thành phần React cố định → dựng ổn định)
 STYLES = {**POST_STYLES, "remotion": "Remotion — phụ đề động, hook, tiêu đề cảnh, chữ nhấn, zoom nhấn, thẻ kết "
                                      "(dựng trên máy, cần Node.js 18+)"}
@@ -61,7 +62,7 @@ def clean(form: dict) -> dict:
         url = str(c.get("url") or "")
         clips.append({"path": str(p), "text": " ".join(str(c.get("text") or "").split())[:1200],
                       "title": str(c.get("title") or p.stem)[:120],
-                      "url": url if url.startswith(("/media/", "/mhub-asset/")) else "",  # xem trước khi hậu kỳ lại
+                      "url": url if url.startswith("/media/") else "",  # xem trước khi hậu kỳ lại
                       # mô tả nội dung cảnh (prompt gốc của video) → Hậu kỳ AI / HyperFrames hiểu cảnh kể cả khi không lời
                       "desc": " ".join(str(c.get("desc") or "").split())[:400]})
     if not clips:
@@ -79,11 +80,11 @@ def clean(form: dict) -> dict:
             "post_ai": bool(form.get("post_ai")),
             "post_style": form.get("post_style") if form.get("post_style") in STYLES else "basic",
             "post_subs": bool(form.get("post_subs", True)), "post_audio": bool(form.get("post_audio", True)),
-            "post_model": form.get("post_model") if form.get("post_model") in POST_MODELS else "muse_browser",
+            "post_model": form.get("post_model") if form.get("post_model") in POST_MODELS else DEFAULT_MODEL,
             "show_browser": bool(form.get("show_browser")),
             # đóng logo (PNG nền trong suốt đẹp nhất) lên 1 góc video, sau cùng
             "logo": _logo(form.get("logo")),
-            "logo_url": str(form.get("logo_url") or "")[:400] if str(form.get("logo_url") or "").startswith("/mhub-asset/") else "",
+            "logo_url": str(form.get("logo_url") or "")[:400] if str(form.get("logo_url") or "").startswith("/media/") else "",
             "logo_corner": form.get("logo_corner") if form.get("logo_corner") in LOGO_CORNERS and form.get("logo_corner") != "none" else "tr",
             **transitions.clean(form.get("transition") or "fade", form.get("transition_duration") or 0.5,
                                 form.get("transition_sound") or "whoosh",
@@ -113,7 +114,7 @@ class PostRunner:
                           "log": [], "created_at": int(time.time() * 1000), "clips": len(opts["clips"]),
                           "path": "", "url": "", "error": "", "post": {}}
         self._cancel[jid] = threading.Event()
-        threading.Thread(target=self._worker, args=(jid, opts), daemon=True, name=f"muse-post-{jid}").start()
+        threading.Thread(target=self._worker, args=(jid, opts), daemon=True, name=f"post-video-{jid}").start()
         self._push(jid)
         return self.jobs[jid]
 
@@ -169,7 +170,7 @@ class PostRunner:
 
     # ------------------------------------------------------------ nội bộ
     def _push(self, jid: str) -> None:
-        self._emit("mhub_post", self.jobs[jid])
+        self._emit("post_video", self.jobs[jid])
 
     def _log(self, jid: str, msg: str, level: str = "info") -> None:
         job = self.jobs[jid]
@@ -207,7 +208,7 @@ class PostRunner:
                 self._log(jid, f"Lỗi: {exc}", "error")
 
     def _ask(self, o: dict, prompt: str, *, complete, what: str, jid: str) -> str:
-        return ask_model(self.settings, {"model": o.get("post_model") or "muse_browser", "text_profile": "",
+        return ask_model(self.settings, {"model": o.get("post_model") or DEFAULT_MODEL, "text_profile": "",
                                          "show_browser": o["show_browser"]},
                          prompt, complete=complete, what=what, log=lambda m, *a, **k: self._log(jid, m),
                          check_cancel=lambda: self._check(jid))
@@ -249,7 +250,7 @@ class PostRunner:
             kind = {"original": "tiếng gốc", "mute": "không lời"}.get(o["audio"]) or (f"giọng {vdur:.1f}s" if vdur else "không lời")
             say(f"Cảnh {k}: {duration:.1f}s · {kind}" + (f" · clip {clip_dur:.1f}s ×{speed:g}" if speed != 1 else f" · clip {clip_dur:.1f}s"))
         job = {"id": job_dir.name, "kind": KIND, "title": o["name"], "topic": o["name"], "genre": "studio",
-               "template_id": KIND, "template_name": "Hậu kỳ Studio Muse AI", "aspect": o["aspect"],
+               "template_id": KIND, "template_name": "Hậu kỳ video", "aspect": o["aspect"],
                "width": width, "height": height, "fps": FPS, "voice": o["voice"],
                # phụ đề lấy từ lời đọc / lời thoại đã nhập cho từng cảnh
                "subtitles": o["subtitles"] and any(c["text"] for c in o["clips"]),
@@ -302,16 +303,16 @@ class PostRunner:
         return job_dir / "final.mp4", info
 
     def _post_ai(self, jid: str, o: dict, job: dict) -> dict:
-        """Muse chọn từ khoá tô nổi + hiệu ứng âm thanh + hook + mức nhạc (như Studio). Cảnh KHÔNG lời vẫn làm được: Muse
+        """Model chọn từ khoá tô nổi + hiệu ứng âm thanh + hook + mức nhạc (như Studio). Cảnh KHÔNG lời vẫn làm được: model
         đọc mô tả cảnh → hook + hiệu ứng đầu cảnh + mức nhạc. Lỗi → ghép bình thường."""
         scenes = job["scenes"]
         has_text = any(s["narration"] for s in scenes)
         subs, audio = bool(o["post_subs"] and job["subtitles"]), bool(o["post_audio"])
-        who = POST_MODELS.get(o.get("post_model"), "Muse")
+        who = POST_MODELS.get(o.get("post_model"), "Claude")
         if not has_text:
             self._log(jid, f"Hậu kỳ AI: các cảnh chưa có lời đọc / lời thoại → không tô từ khoá; {who} làm hook + hiệu ứng "
                            "âm thanh + mức nhạc theo nội dung cảnh", "warn")
-        # mô tả cho Muse: tên + nội dung cảnh (prompt gốc của video) — để hiểu cảnh cả khi không lời
+        # mô tả cho model: tên + nội dung cảnh (prompt gốc của video) — để hiểu cảnh cả khi không lời
         brief = [{**s, "headline": " — ".join(x for x in (s.get("headline"), s.get("desc")) if x)[:300]} for s in scenes]
         self._progress(jid, 64, f"Hậu kỳ AI: {who} đang chọn hook, từ khoá, hiệu ứng")
         try:
@@ -333,11 +334,11 @@ class PostRunner:
             job["subtitles"] = True  # chỉ có dòng hook (các cảnh không có chữ)
             self._log(jid, f"Hậu kỳ AI: hiện hook “{hook}” ở đầu video")
         job.update(extra)
-        return {"model": o.get("post_model") or "muse_browser", "hook": extra.get("subtitle_hook", "") or hook,
+        return {"model": o.get("post_model") or DEFAULT_MODEL, "hook": extra.get("subtitle_hook", "") or hook,
                 "words": sum(len(s.get("highlight") or []) for s in scenes), "cues": len(extra.get("sfx_cues") or [])}
 
     def _hyperframes(self, jid: str, o: dict, job: dict, job_dir: Path, *, show_captions: bool) -> dict:
-        """Đồ hoạ động HyperFrames trên nền final.mp4 (Muse thiết kế, app kiểm tra + sửa 1 lần, dựng trên máy)."""
+        """Đồ hoạ động HyperFrames trên nền final.mp4 (model thiết kế, app kiểm tra + sửa 1 lần, dựng trên máy)."""
         from .pipeline import hyperframes as hfm
 
         hfm.ensure_installed(lambda m, *a, **k: self._log(jid, m))
@@ -351,7 +352,7 @@ class PostRunner:
         layout = dict(captions=captions, scenes=scenes, width=width, height=height, duration=duration, logo=None)
         prompt = hfm.build_prompt(scenes, captions, width=width, height=height, duration=duration,
                                   hook=job.get("subtitle_hook", ""), logo=False, brand=o["name"])
-        who = POST_MODELS.get(o.get("post_model"), "Muse")
+        who = POST_MODELS.get(o.get("post_model"), "Claude")
         self._progress(jid, 84, f"HyperFrames: {who} đang thiết kế đồ hoạ động")
         self._log(jid, f"HyperFrames: đang nhờ {who} thiết kế đồ hoạ động (hook, tiêu đề cảnh, phụ đề động, thẻ kết)…")
         design = hfm.parse_design(extract_json(self._ask(o, prompt, complete=complete, jid=jid,
@@ -388,7 +389,7 @@ class PostRunner:
             captions = []
         width, height, duration = job["width"], job["height"], float(job["duration"])
         hook = job.get("subtitle_hook", "")
-        who = POST_MODELS.get(o.get("post_model"), "Muse")
+        who = POST_MODELS.get(o.get("post_model"), "Claude")
         self._progress(jid, 84, f"Remotion: {who} đang lên kế hoạch dựng")
         self._log(jid, f"Remotion: đang nhờ {who} chọn màu, kiểu phụ đề, hook, tiêu đề cảnh, chữ nhấn, zoom, thẻ kết…")
         prompt = rp.build_prompt(scenes, captions, width=width, height=height, duration=duration, hook=hook, brand=o["name"])
@@ -419,7 +420,7 @@ class PostRunner:
 
 class _Inline(PostRunner):
     """Chạy pipeline hậu kỳ 1 lần cho bên gọi (khối Hậu kỳ video của Canvas / Workflow): nhật ký, tiến độ, dừng do bên
-    gọi cấp — không hàng đợi, không sự kiện mhub_post."""
+    gọi cấp — không hàng đợi, không sự kiện post_video."""
 
     def __init__(self, settings, *, log, progress, check_cancel, music_dir="") -> None:
         super().__init__(settings, lambda *a, **k: None, music_dir=lambda: music_dir)

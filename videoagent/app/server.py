@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .config import settings
-from .paths import CACHE_DIR, UI_DIR, DATA_DIR
+from .paths import CACHE_DIR, UI_DIR
 from .pipeline import ASPECTS
 from .templates_registry import registry
 from .pipeline.scene_context import build_context
@@ -98,13 +98,6 @@ class Handler(BaseHTTPRequestHandler):
             from .posts import MEDIA_DIR
 
             base, rel = MEDIA_DIR, path[len("/post-media/"):]
-        elif path.startswith("/mhub-asset/"):
-            # Studio Muse AI: ảnh tư liệu / ảnh tham chiếu đã chép vào kho riêng — chỉ phục vụ ẢNH (không trả *.json)
-            if Path(path).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
-                return self.send_error(404)
-            from .muse_hub.common import STORE as MHUB_STORE
-
-            base, rel = MHUB_STORE, path[len("/mhub-asset/"):]
         elif path.startswith("/tvc/"):
             # 🎬 Trợ lý TVC: ảnh / clip / preview của dự án trong thư mục gốc TVC (không trả *.json, *.md…)
             from .tvc_assistant import MEDIA_EXT
@@ -114,10 +107,6 @@ class Handler(BaseHTTPRequestHandler):
             from .users import scoped
 
             base, rel = scoped(Path(str(settings.get("tvc_root") or "D:/CapCut")).expanduser()), path[len("/tvc/"):]
-        elif path.startswith("/seedance-image/"):
-            from .users import scoped
-
-            base, rel = scoped(DATA_DIR / "seedance") / "images", path[len("/seedance-image/"):]
         elif path.startswith("/media/"):
             base, rel = settings.output_dir, path[len("/media/"):]
         else:

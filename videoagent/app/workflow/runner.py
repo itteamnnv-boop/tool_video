@@ -57,7 +57,7 @@ def validate(wf: dict) -> list:
                 engine = template_engine(found, cfg.get("engine"))
                 if any(a.get("keep_video") for a in found.attachments) and not (VIDEO_ENGINES.get(engine) or {}).get("video_input"):
                     issues.append({"node": nid, "level": "error",
-                                   "message": f"Template “{found.name}” cần gửi video gốc — chọn model Grok hoặc Dola (trình duyệt)"})
+                                   "message": f"Template “{found.name}” cần gửi video gốc — chọn model Grok (trình duyệt)"})
                 missing = [] if cfg.get("ask_vars") else template_missing(cfg, wired)
                 if missing:
                     issues.append({"node": nid, "level": "error", "message": "Template còn thiếu: " + ", ".join(missing)})

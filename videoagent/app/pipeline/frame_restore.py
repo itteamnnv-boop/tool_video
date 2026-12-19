@@ -78,7 +78,7 @@ def _search(base: Image.Image, frame: Image.Image, width: int, zooms, xs, ys) ->
 
 
 def estimate_zoom(frame: Path, base: Path) -> tuple[float, float, float, float]:
-    """Model video hay phóng to / cắt khung đầu (Muse ~6%) → giao diện tràn ra ngoài. Trả (zoom, x, y, sai số): clip
+    """Model video hay phóng to / cắt khung đầu (~6%) → giao diện tràn ra ngoài. Trả (zoom, x, y, sai số): clip
     = vùng (x, y, W/zoom, H/zoom) của ảnh gốc phóng lên đủ khung. Dò thô trên ảnh 68px rồi tinh chỉnh trên 270px."""
     with Image.open(base) as b0, Image.open(frame) as f0:
         b, f = b0.convert("L"), f0.convert("L")

@@ -1,4 +1,4 @@
-"""Tạo ảnh bằng trình duyệt đã đăng nhập: Gemini ('Tạo hình ảnh'), Grok Imagine (Image), Dola AI Creation (Image)."""
+"""Tạo ảnh bằng trình duyệt đã đăng nhập: ChatGPT, Gemini ('Tạo hình ảnh'), Grok Imagine (Image)."""
 import base64
 import json
 import re
@@ -8,7 +8,6 @@ from pathlib import Path
 from playwright.sync_api import Error as PWError
 from playwright.sync_api import sync_playwright
 
-from . import dola_video as dola
 from .base import LLMError
 from ..browser_profiles import profile_session
 from .browser_chat import PENDING_JS, SEND_BUTTONS, SITES, _launch
@@ -51,8 +50,6 @@ CHATGPT_LOGIN = "button[data-testid='login-button']"
 GEMINI_SCOPE = "model-response"
 GEMINI_IMAGE_TOOL = re.compile(r"(Tạo hình ảnh|Create image|Image)", re.I)
 GROK_IMAGE_MODE = "button[role='radio'][aria-label='Image']"
-DOLA_IMAGE_TAB = "[data-testid='creation-skill-switch-tab-image']"
-DOLA_IMAGE_RATIO = "[data-testid='chat_input_action_image_creation_ratio']"
 
 
 def _open(pw, channel: str, show_browser: bool, offscreen: bool, profile: dict | None = None):
@@ -199,48 +196,6 @@ def grok_images(prompt: str, *, aspect: str, count: int, images: list[Path], cha
             page.wait_for_timeout(400)
             page.keyboard.press("Enter")
             log("Đã gửi prompt — Grok Imagine đang tạo ảnh…")
-            srcs = _wait_for_images(page, before, count, timeout_s, check_cancel, log)
-            return [_download(ctx, page, src) for src in srcs]
-        finally:
-            _close(ctx)
-
-
-def dola_images(prompt: str, *, aspect: str, count: int, images: list[Path], channel: str, show_browser: bool,
-                log, check_cancel, timeout_s: int = 600) -> list[bytes]:
-    with profile_session("dola") as prof, sync_playwright() as pw:
-        ctx = _open(pw, channel, show_browser, offscreen=True, profile=prof)
-        try:
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            _goto(page, dola.CREATION_URL)
-            page.wait_for_timeout(2000)
-            for selector in dola.DISMISS:
-                try:
-                    page.locator(selector).first.click(timeout=1500)
-                except PWError:
-                    pass
-            if dola._needs_login(page):
-                raise LLMError(dola.LOGIN_ERROR)
-            tab = page.locator(DOLA_IMAGE_TAB).first
-            if tab.count() and tab.get_attribute("aria-selected") != "true":
-                tab.click()
-                page.wait_for_timeout(1000)
-            if not dola._choose(page, DOLA_IMAGE_RATIO, aspect):
-                log(f"Không đặt được tỉ lệ {aspect} trên Dola — app sẽ cắt lại", "warn")
-            if images:
-                dola._attach_images(page, images, log)
-            before = set(_images(page, ""))
-            page.locator(dola.PROMPT_BOX).first.click()
-            type_multiline(page, prompt)
-            page.wait_for_timeout(400)
-            send = page.locator(dola.SEND_BTN).first
-            if send.count() and send.is_enabled():
-                send.click()
-            else:
-                page.keyboard.press("Enter")
-            page.wait_for_timeout(2500)
-            if dola._needs_login(page):
-                raise LLMError(dola.LOGIN_ERROR)
-            log("Đã gửi prompt — Dola (Seedream) đang tạo ảnh…")
             srcs = _wait_for_images(page, before, count, timeout_s, check_cancel, log)
             return [_download(ctx, page, src) for src in srcs]
         finally:

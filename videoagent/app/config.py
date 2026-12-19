@@ -25,7 +25,7 @@ DEFAULTS = {
     # 🧠 cách gọi model CHỮ: CỐ ĐỊNH — Claude qua CLI (Claude Code), mọi hãng khác qua trình duyệt (cli_chat.mode);
     # các khoá llm_mode_* chỉ còn để đọc file cũ. Claude CLI lỗi → lượt đó chạy claude.ai trên trình duyệt (llm_cli_fallback)
     "llm_mode_claude": "cli", "llm_mode_chatgpt": "browser", "llm_mode_gemini": "browser", "llm_mode_grok": "browser",
-    "llm_mode_muse": "browser", "llm_cli_fallback": True,
+    "llm_cli_fallback": True,
     "grok_cli_key": "",  # xAI API key cho Grok CLI (chỉ truyền vào lượt chạy Grok CLI)
     # 🎬 Trợ lý TVC: Claude Code chạy skill tvc-livestream-capcut — thư mục làm việc ("" = D:/CapCut), model Claude ("" = mặc
     # định của Claude Code)
@@ -48,7 +48,7 @@ DEFAULTS = {
     "openai_image_model": "gpt-image-1",  # model chính của trang Tạo hình ảnh
     "gemini_image_model": "gemini-2.5-flash-image",
     "last_image_form": {},
-    # Model AI dùng chung (Cài đặt → Model AI): mọi màn hình dùng chung, trừ trang đặc thù (Studio Muse AI, Seedance…)
+    # Model AI dùng chung (Cài đặt → Model AI): mọi màn hình dùng chung, trừ trang đặc thù (Workflow từng nút…)
     "model_text": "chatgpt_browser",  # viết storyboard, phân tích / viết lại ý tưởng, mô tả nhân vật, content, chiến dịch
     "model_text_profile": "",
     "model_image": "",  # trống = model của lần Tạo hình ảnh gần nhất (hoặc GPT Image API)

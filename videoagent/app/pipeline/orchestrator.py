@@ -145,11 +145,11 @@ class JobRunner:
             title = f"{template.name}" + (f" · {form.get('topic')}" if form.get("topic") else "")
             engine = template.video_engine or str(form.get("provider") or "")
             if engine not in ENGINES:
-                raise ValueError("Template video AI cần Provider AI: Grok Browser, Gemini Browser, Dola Browser hoặc Gemini API")
+                raise ValueError("Template video AI cần Provider AI: Grok Browser hoặc Gemini Browser")
             variables = collect_variables(template, form.get("variables"))
             attachments = collect_attachments(template, form.get("attachments"))
             if any(spec.get("keep_video") for spec, _ in attachments) and not ENGINES[engine].get("video_input"):
-                raise ValueError(f"Template “{template.name}” cần gửi video gốc — chọn Provider Grok Browser hoặc Dola Browser")
+                raise ValueError(f"Template “{template.name}” cần gửi video gốc — chọn Provider Grok Browser")
             for step in template.image_steps:
                 if (step.get("engine") or engine) not in IMAGE_ENGINES:
                     raise ValueError(f"Template “{template.name}”: engine ảnh của bước “{step.get('label', step['key'])}” không hợp lệ")

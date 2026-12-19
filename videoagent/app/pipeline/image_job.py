@@ -1,4 +1,4 @@
-"""Tác vụ tạo hình ảnh: prompt (tự nhập hoặc template ảnh) → engine (OpenAI / Gemini / Grok / Dola) → _images/."""
+"""Tác vụ tạo hình ảnh: prompt (tự nhập hoặc template ảnh) → engine (ChatGPT / Gemini / Grok) → _images/."""
 import logging
 import re
 import shutil

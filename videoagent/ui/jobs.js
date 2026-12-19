@@ -1,5 +1,5 @@
 /* Tiến trình chung của hệ thống — nút ⏳ trên thanh tiêu đề (số tác vụ đang chạy / chờ), bấm để bật / tắt bảng gom mọi
-   tác vụ của các màn: Tạo video, Tạo ảnh, Studio, Studio Muse AI, Chiến dịch, Workflow, Nhân vật & Layout, Seedance.
+   tác vụ của các màn: Tạo video, Tạo ảnh, Studio, Chiến dịch, Workflow, Nhân vật & Layout, Canvas.
    Bấm tên nguồn → mở màn đó; ■ → dừng tác vụ. Dữ liệu: api system_progress (chỉ đọc bộ nhớ, gọi thường xuyên vẫn nhẹ). */
 (() => {
   'use strict';
@@ -75,7 +75,7 @@
     const act = d.active.filter(i => (J.filter === 'all' || i.status === J.filter) && mineOk(i));
     const recent = d.recent.filter(mineOk);
     const chip = (k, t, n) => `<button type="button" class="jb-chip ${J.filter === k ? 'on' : ''}" data-jb-filter="${k}">${t} <b>${n}</b></button>`;
-    const by = {};  // theo nguồn: Studio Muse AI 3 · Tạo video 1 …
+    const by = {};  // theo nguồn: Studio 3 · Tạo video 1 …
     d.active.forEach(i => { by[i.label] = (by[i.label] || 0) + 1; });
     box.innerHTML = `<div class="jb-head"><b>Tiến trình hệ thống</b>
         <span class="jb-sum">${d.running ? `<em>${d.running}</em> đang chạy` : 'Không có tác vụ đang chạy'}${d.queued ? ` · ${d.queued} đang chờ` : ''}</span>

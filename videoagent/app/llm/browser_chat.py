@@ -58,13 +58,6 @@ def _image_files(images: list) -> list[Path]:
 
 
 SITES = {
-    "doubao": ChatSite(
-        name="Doubao", url="https://www.doubao.com/chat/",
-        input_selectors=("[data-testid='chat_input_input']", "div[contenteditable='true']", "textarea"),
-        response_selector="[data-testid='receive_message']", bubbles_per_turn=1,
-        stop_selector="[data-testid*='stop' i]", headless_ok=False,
-        login_markers=("扫码登录", "登录后即可"),
-    ),
     "gemini": ChatSite(
         name="Gemini",
         url="https://gemini.google.com/app",
@@ -106,64 +99,6 @@ SITES = {
         stop_selector="button[data-testid='stop-button']",
         headless_ok=False,
         login_markers=("auth.openai.com", "Log in to get smarter responses"),
-    ),
-    # Dola (dola.com, ByteDance). Selector câu trả lời theo cấu trúc Doubao — chưa kiểm chứng khi đã đăng nhập.
-    # Google Flow: chỉ dùng cho video (app/llm/flow_video.py) + cửa sổ đăng nhập — không phải model viết
-    "flow": ChatSite(
-        name="Google Flow",
-        url="https://labs.google/fx/tools/flow",
-        input_selectors=("textarea", "div[contenteditable='true']"),
-        response_selector="video",
-        bubbles_per_turn=1,
-        stop_selector="button[aria-label*='Stop' i]",
-        headless_ok=False,
-        login_markers=("accounts.google.com",),
-    ),
-    # Qwen Chat: hiện chỉ dùng cho video (app/llm/qwen_video.py) + cửa sổ đăng nhập
-    "qwen": ChatSite(
-        name="Qwen",
-        url="https://chat.qwen.ai/",
-        input_selectors=("textarea.message-input-textarea", "textarea"),
-        response_selector="[class*='response-message' i]",
-        bubbles_per_turn=1,
-        stop_selector="button[aria-label*='Stop' i]",
-        headless_ok=False,
-        login_markers=("Log in",),
-    ),
-    "dola": ChatSite(
-        name="Dola",
-        url="https://www.dola.com/chat/",
-        input_selectors=(
-            "[data-testid='chat_input_input']",
-            "div[contenteditable='true']",
-            "textarea",
-        ),
-        response_selector="[data-testid='receive_message']",
-        bubbles_per_turn=1,
-        stop_selector="[data-testid*='stop' i], button[aria-label*='Stop' i]",
-        headless_ok=False,
-        login_markers=("Continue with Google", "Scan QR code with Dola App"),
-    ),
-    # Muse (muse.ai, trợ lý AI của Meta — Muse Image / Muse Video). Selector theo cấu trúc chung, chưa kiểm chứng
-    # khi đã đăng nhập; câu trả lời chữ dùng cơ chế dự phòng đọc chữ trên trang (_page_answer).
-    "muse": ChatSite(
-        name="Muse",
-        url="https://muse.ai/",
-        chat_url="https://muse.ai/thread/new",  # cuộc trò chuyện mới (side chat) — không dùng "Main chat" có lịch sử cũ
-        input_selectors=(
-            "textarea[aria-label='Message']",  # ô nhập "Main chat" (kiểm chứng 10/2026 khi làm Muse Image/Video)
-            "div[contenteditable='true'][role='textbox']",
-            "div[contenteditable='true']",
-            "textarea",
-        ),
-        response_selector="main [data-message-author-role='assistant'], main [data-testid*='assistant' i]",
-        bubbles_per_turn=1,
-        stop_selector="button[aria-label*='Stop' i], button[aria-label*='Dừng' i]",
-        headless_ok=False,
-        login_markers=("Log in or create an account", "Mobile number or email"),
-        # Muse là trợ lý làm được việc khác (tạo ảnh/video, gửi email…) → viết storyboard / content chỉ trả lời bằng chữ
-        prompt_suffix=("\n\n(Chỉ trả lời bằng văn bản ngay trong khung chat — không tạo ảnh, video, không dùng công cụ "
-                       "hay thực hiện hành động nào khác.)"),
     ),
     # Claude (claude.ai, Anthropic) — chỉ viết chữ (kịch bản, storyboard, content, prompt). Mỗi câu trả lời là
     # div[data-testid=assistant-message][data-is-streaming] gồm: h2.sr-only "Claude responded: <tóm tắt, mất ký tự _>",

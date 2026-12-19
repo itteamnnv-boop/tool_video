@@ -1,4 +1,4 @@
-"""Engine tạo hình ảnh: OpenAI (mặc định), Gemini / Grok / Dola qua trình duyệt, Gemini API (Nano Banana)."""
+"""Engine tạo hình ảnh: ChatGPT / Gemini / Grok qua trình duyệt trên máy chủ (bản API key cũ tự chuyển sang trình duyệt)."""
 import subprocess
 from pathlib import Path
 
@@ -29,28 +29,38 @@ ENGINES = {
         "aspects": ["9:16", "16:9", "1:1", "2:3", "3:2"], "counts": [1, 2, 4], "max_images": 10,
         "note": "grok.com/imagine chế độ Image — cần đăng nhập Grok.",
     },
-    "dola_browser": {
-        "name": "Dola · Seedream (trình duyệt)", "browser": True,
-        "aspects": ["9:16", "16:9", "1:1", "2:3", "3:4", "4:3"], "counts": [1, 2, 4], "max_images": 4,
-        "note": "Dola AI Creation → Image (Seedream) — cần đăng nhập Dola.",
-    },
-    "muse_browser": {
-        "name": "Meta · Muse (trình duyệt)", "browser": True,
-        "aspects": ["1:1", "9:16", "16:9", "3:4", "4:3"], "counts": [1, 2, 4], "max_images": 4,
-        "note": "Trợ lý Muse của Meta (muse.ai, Muse Image) — cần đăng nhập Muse trong Profile trình duyệt. "
-                "Tính năng mới: giao diện Muse đổi thì có thể cần cập nhật app.",
-    },
     "gemini_api": {
         "name": "Gemini · Nano Banana (API key)",
         "aspects": ["1:1", "9:16", "16:9", "3:4", "4:3", "2:3", "3:2"], "counts": [1, 2, 3, 4], "max_images": 3,
         "note": "Gemini API key trong Cài đặt (model ảnh: gemini_image_model).",
     },
 }
+# model đã bỏ (Dola, Muse) → model thay thế: khối / cài đặt / workflow cũ vẫn chạy
+LEGACY = {"dola_browser": "chatgpt_browser", "muse_browser": "chatgpt_browser"}
+
+
+def resolve(engine) -> str:
+    return LEGACY.get(str(engine or ""), engine)
+
+
+class _Engines(dict):
+    """Bảng engine: tra tên engine đã bỏ (LEGACY) → engine thay thế; liệt kê / `in` chỉ có engine còn dùng."""
+
+    def __missing__(self, key):
+        alt = LEGACY.get(key)
+        if alt is None:
+            raise KeyError(key)
+        return self[alt]
+
+
+ENGINES = _Engines(ENGINES)
+
+
 EXT = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"RIFF": ".webp"}
 
 
 def normalize(engine: str, aspect: str, count: int) -> tuple[str, int]:
-    spec = ENGINES[engine]
+    spec = ENGINES[resolve(engine)]
     aspect = aspect if aspect in spec["aspects"] else spec["aspects"][0]
     fitting = [c for c in spec["counts"] if c <= max(1, count)]
     return aspect, (fitting[-1] if fitting else spec["counts"][0])
@@ -60,6 +70,7 @@ def generate(engine: str, prompt: str, *, aspect: str, count: int, quality: str,
              show_browser: bool, log, check_cancel) -> list[bytes]:
     from .. import api_mode
 
+    engine = resolve(engine)
     if api_mode.is_api(engine):  # 🔑 đã bỏ model API key → chạy bản trình duyệt cùng hãng trên máy chủ
         engine = api_mode.browser_equiv(engine)
     browser = dict(aspect=aspect, count=count, images=images, channel=settings.get("browser_channel"),
@@ -78,12 +89,6 @@ def generate(engine: str, prompt: str, *, aspect: str, count: int, quality: str,
     if engine == "grok_browser":
         from .browser_images import grok_images
         return grok_images(prompt, **browser)
-    if engine == "dola_browser":
-        from .browser_images import dola_images
-        return dola_images(prompt, **browser)
-    if engine == "muse_browser":
-        from .muse_browser import muse_images
-        return muse_images(prompt, **browser)
     if engine == "gemini_api":
         return _gemini_api(prompt, settings=settings, aspect=aspect, count=count, images=images, log=log,
                            check_cancel=check_cancel)

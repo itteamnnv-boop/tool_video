@@ -1,4 +1,4 @@
-"""Model trình duyệt (Muse, ChatGPT…) không tạo ảnh / video mà ĐỀ XUẤT phương án khác hoặc hỏi lại
+"""Model trình duyệt (ChatGPT, Gemini…) không tạo ảnh / video mà ĐỀ XUẤT phương án khác hoặc hỏi lại
 ("Em có thể làm phiên bản khác… Chị muốn em làm một trong hai phương án đó không?").
 
 Cài đặt offer_mode:

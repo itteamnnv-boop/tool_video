@@ -144,7 +144,6 @@ async function boot() {
   initAds();
   initProfiles();
   splashStep('Đang tải Studio…');
-  await window.SeedanceStudio.init();
   state.vt = makeTaskUI('video', 'v', { setProgress, setPill: setStatusPill, logEl: $('#log') });
   state.it = makeTaskUI('image', 'img', { setProgress: setImageProgress, setPill: setImagePill, logEl: $('#imgLog') });
   state.vt.update(state.boot.tasks || []);
@@ -245,12 +244,8 @@ function navigate(view) {
   if (view === 'workflow') window.WorkflowStudio.show();
   $('#page-studio').classList.toggle('hidden', view !== 'studio');
   if (view === 'studio') window.StudioPage.show();
-  $('#page-mstudio').classList.toggle('hidden', view !== 'mstudio');
-  if (view === 'mstudio') window.MuseHubPage.show();  // tab Kịch bản mới gọi MuseStudioPage.show()
   $('#page-content').classList.toggle('hidden', view !== 'content');
   if (view === 'content') window.ContentStudio.show();
-  $('#page-seedance').classList.toggle('hidden', view !== 'seedance');
-  if (view === 'seedance') window.SeedanceStudio.refresh();
   if (view === 'profiles') refreshProfiles();
   if (view === 'images') refreshImages();
   $('#page-help').classList.toggle('hidden', view !== 'help');
@@ -1378,6 +1373,7 @@ function restoreForm() {
   const f = state.form;
   $('#topic').value = f.topic;
   $('#provider').value = f.provider;
+  if (!$('#provider').value) $('#provider').value = 'grok_browser';  // model đã bỏ (Dola, Muse…) → Grok
   $('#showBrowser').checked = !!f.show_browser;
   $('#aspect').value = f.aspect;
   $('#preset').value = f.preset;
@@ -1650,7 +1646,7 @@ function renderAiEngine(t) {
   const line = $('#aiEngine');
   line.classList.toggle('bad', !spec);
   line.innerHTML = !spec
-    ? '<b>Chưa có engine tạo video</b><small>Đổi Provider AI sang Grok Browser, Gemini Browser, Dola Browser hoặc Gemini API.</small>'
+    ? '<b>Chưa có engine tạo video</b><small>Đổi Provider AI sang Grok Browser hoặc Gemini Browser.</small>'
     : appRender
       ? '<b>Gemini · video thông thường</b><small>Gemini viết kịch bản theo prompt template; app tự dựng hình, giọng đọc, nhạc, phụ đề. Thời lượng & tỉ lệ theo mục Khung hình & thời lượng. Ảnh sản phẩm (nếu chọn) được đưa vào video.</small>'
       : (t.image_steps || []).length
@@ -1820,7 +1816,7 @@ function updateProviderUI() {
   const isBrowser = p.endsWith('_browser');
   $('#browserBox').classList.toggle('hidden', !isBrowser);
   if (isBrowser) {
-    $('#browserLabel').textContent = { grok_browser: 'Grok Browser', dola_browser: 'Dola Browser', muse_browser: 'Muse Browser', claude_browser: 'Claude Browser' }[p] || 'Gemini Browser';
+    $('#browserLabel').textContent = { grok_browser: 'Grok Browser', claude_browser: 'Claude Browser' }[p] || 'Gemini Browser';
   }
   $('#modelBox').classList.toggle('hidden', p !== 'gemini_api');
 }
@@ -2025,7 +2021,7 @@ async function licenseLogin() {
 }
 
 /* ------------------------------------------------------------------ form duyệt đề xuất của model */
-// Model (Muse, ChatGPT…) không tạo mà đề xuất / hỏi lại → backend (app/llm/offers.py) chờ người dùng chọn.
+// Model (ChatGPT, Gemini…) không tạo mà đề xuất / hỏi lại → backend (app/llm/offers.py) chờ người dùng chọn.
 // Lớp phủ riêng (không dùng openModal) để không đè hộp thoại đang mở; nhiều tác vụ cùng hỏi → xếp hàng.
 const OfferForm = (() => {
   const queue = [];
@@ -2095,8 +2091,6 @@ const OfferForm = (() => {
 
 /* ------------------------------------------------------------------ backend events */
 window.__onBackend = ({ event, data }) => {
-  if (event.startsWith('mstudio_')) return window.MuseStudioPage.update(`studio_${event.slice(8)}`, data);  // Studio Muse AI
-  if (event.startsWith('mhub_')) return window.MuseHubPage.update(event, data);  // Studio Muse AI · dây chuyền
   if (event.startsWith('mcp_server_')) return window.McpServerUI && window.McpServerUI.update(event, data);  // 🔌
   if (event === 'web_access_changed') {  // 🌐 (+ 🌍 ngrok phụ thuộc Giao diện Web)
     if (window.NgrokUI) window.NgrokUI.update();
@@ -2121,7 +2115,6 @@ window.__onBackend = ({ event, data }) => {
     return window.CanvasPage && window.CanvasPage.update(event, data);
   }
   switch (event) {
-    case 'seedance': window.SeedanceStudio.update(data); break;
     case 'studio_update': case 'studio_log': case 'studio_progress': case 'studio_done': case 'studio_error': case 'studio_cancelled':
     case 'studio_tasks':
       window.StudioPage.update(event, data); break;
@@ -2576,7 +2569,7 @@ function renderTemplateGrid(root, filter) {
 
 /* ------------------------------------------------------------------ model AI dùng chung */
 // Cài 1 lần ở Cài đặt → Model AI; Studio, Nhân vật & Layout, Viết content, Chiến dịch, Trợ lý quảng cáo dùng chung.
-// Trang đặc thù (Studio Muse AI, Seedance, Workflow từng nút) giữ lựa chọn riêng.
+// Trang đặc thù (Workflow từng nút) giữ lựa chọn riêng.
 const MODEL_ROWS = [
   ['text', 'Model viết — storyboard, phân tích & viết lại ý tưởng, mô tả nhân vật, content, chiến dịch, trợ lý QC', 'text'],
   ['image', 'Model ảnh — khung đầu, ảnh tổng hợp, ảnh nhân vật, ảnh chiến dịch', 'image'],
@@ -2669,7 +2662,7 @@ async function onCreate() {
     if (!(wbValues(wbTemplate).text || '').trim()) { toast('Hãy dán phụ đề SRT / kịch bản hoặc mở file .srt', 'warn'); return; }
     form.wb = { ...wbValues(wbTemplate) };
   } else if (aiTemplate) {
-    if (!aiEngine()) { toast('Template video AI cần Provider AI: Grok Browser, Gemini Browser, Dola Browser hoặc Gemini API', 'warn'); return; }
+    if (!aiEngine()) { toast('Template video AI cần Provider AI: Grok Browser hoặc Gemini Browser', 'warn'); return; }
     const missing = aiTemplate.variables.filter(v => v.required !== false && !(form.variables[v.key] || '').trim());
     if (missing.length) { toast(`Hãy điền: ${missing.map(v => v.label).join(', ')}`, 'warn'); return; }
   } else {

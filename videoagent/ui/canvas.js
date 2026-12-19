@@ -15,7 +15,7 @@ function createCanvasPage(CFG) {
 
   async function call(name, ...args) {
     try {
-      // màn Canvas Google Flow: canvas_* → fcanvas_* (cùng hàm, chạy trên bảng riêng / model định sẵn)
+      // màn Grok Canvas: canvas_* → fcanvas_* (cùng hàm, chạy trên bảng riêng / model định sẵn)
       const res = await api(name.startsWith('canvas_') ? CFG.api + name.slice(7) : name, ...args);
       if (res && res.ok === false && res.locked) {  // hết phiên mở khoá khi đang sửa → hỏi mật khẩu rồi làm tiếp
         return (await window.requireAdmin('tiếp tục chỉnh sửa quy trình Canvas')) ? call(name, ...args) : null;
@@ -41,11 +41,8 @@ function createCanvasPage(CFG) {
 
   // ================================================================ màn danh sách (kiểu Danh sách workflow)
   const KIND_ICON = { image: '🖼', upload: '⬆', video: '🎬' };
-  // 🎥 khối Google Flow = node Video cố định model Google Flow (dùng chung tách lời / ghép / dây nối của khối Video)
-  const FLOW = 'flow_browser';
-  const isFlow = n => !!n && n.kind === 'video' && n.engine === FLOW;
-  const kindIconOf = n => (isFlow(n) ? '🎥' : KIND_ICON[n.kind]);
-  const kindNameOf = n => (isFlow(n) ? 'Google Flow' : KIND_NAME[n.kind]);
+  const kindIconOf = n => KIND_ICON[n.kind];
+  const kindNameOf = n => KIND_NAME[n.kind];
   const kindIcon = k => KIND_ICON[k] || ((C.meta && C.meta.wf_types[k]) || {}).icon || '•';
   const L = { q: '', status: '', sort: 'updated', presets: null };
   const RUN_BADGE = { done: 'Xong', error: 'Lỗi', partial: 'Xong 1 phần', cancelled: 'Đã dừng', running: 'Đang chạy' };
@@ -368,7 +365,6 @@ function createCanvasPage(CFG) {
       <div class="cv-dock">
         <button data-add="image" title="Thêm node Ảnh (tạo ảnh từ prompt)"><i>🖼</i><small>Ảnh</small></button>
         <button data-add="video" title="Thêm node Video (nối 1 ảnh vào làm khung đầu)"><i>🎬</i><small>Video</small></button>
-        ${FLOWSCREEN ? '' : `<button data-add="flow" title="Khối Google Flow: tạo video Veo 8 giây có tiếng trên labs.google/flow (tài khoản Google đã đăng nhập, tốn tín dụng Flow). Nối ảnh, ý tưởng, lời thoại như khối Video — lời dài tự tách nhiều video rồi ghép"><i>🎥</i><small>Flow</small></button>`}
         <button data-add="upload" title="Tải ảnh trên máy lên"><i>⬆</i><small>Tải lên</small></button>
         <button data-angles="character" title="Góc nhân vật: từ ảnh người mẫu tạo 1 bảng 5 góc (trước, ¾, nghiêng, sau, cận mặt) — nối vào Video / Storyboard để giữ đúng mặt, trang phục ở mọi góc máy. Đang chọn 1 ảnh thì tự nối ảnh đó vào"><i>🧍</i><small>Góc NV</small></button>
         <button data-angles="product" title="Góc sản phẩm: từ ảnh sản phẩm tạo 1 bảng 5 góc (trước, ¾, cạnh, sau, trên) — nối vào Video / Storyboard để giữ đúng bao bì, nhãn ở mọi góc máy. Đang chọn 1 ảnh thì tự nối ảnh đó vào"><i>📦</i><small>Góc SP</small></button>
@@ -446,7 +442,7 @@ function createCanvasPage(CFG) {
   const defaultWidth = n => (n.kind === 'wf' ? 300 : ratio(n) < 1 ? 340 : 230);
   const widthOf = n => (n.kind !== 'wf' && n.w ? n.w : defaultWidth(n));  // Ảnh / Video / Tải lên: kéo góc để đổi cỡ
   const wspec = n => (n.kind === 'wf' ? C.meta.wf_types[n.wtype] : null);
-  const nameOf = n => (n.kind === 'wf' ? `${wspec(n).icon} ${wspec(n).name}` : isFlow(n) ? '🎥 Google Flow' : KIND[n.kind]);
+  const nameOf = n => (n.kind === 'wf' ? `${wspec(n).icon} ${wspec(n).name}` : KIND[n.kind]);
   const labelOf = n => (n && n.title ? n.title : n ? nameOf(n) : '');  // tên riêng (đặt ở ô Tên) hoặc tên loại
   const tagOf = x => `<b>${esc(x.id)}</b>${x.title ? ` · ${esc(x.title)}` : ''}`;
   const titleInput = n => `<input class="cv-title" data-title value="${esc(n.title || '')}" maxlength="60" placeholder="Đặt tên khối (VD: Thông tin sản phẩm, Lời thoại cảnh 1)…" title="Tên riêng của khối — dễ phân biệt khi chạy, trong nhật ký và khi nhờ trợ lý">`;
@@ -651,7 +647,6 @@ function createCanvasPage(CFG) {
             : n.ask ? 'Chưa có ảnh — sẽ hỏi chọn ảnh khi chạy quy trình' : 'Chưa có ảnh — bấm ⬆ Chọn ảnh'}</small>`
           : n.kind === 'video' && n.chain_from && node(n.chain_from) ? `<b>⛓</b><small>Quay tiếp từ khung cuối ${esc(node(n.chain_from).title || n.chain_from).split(' · ')[0]}<br>— liền mạch, ảnh bìa làm tham chiếu</small>`
           : n.kind === 'video' && (n.inputs || []).some(i => (node(i) || {}).cover_of) ? '<b>🎬</b><small>Quay từ ảnh bìa bên trái —<br>ưng ảnh bìa rồi bấm ▶ Chạy toàn bộ</small>'
-          : isFlow(n) ? '<b>🎥</b><small>📎 Thêm ảnh nhân vật / sản phẩm,<br>viết cảnh + lời thoại rồi bấm Tạo</small>'
           : n.kind === 'video' ? '<b>🎬</b><small>Nối 1 ảnh vào làm khung đầu,<br>viết chuyển động rồi bấm Tạo</small>'
             : `<b>🖼</b><small>${promptSrc(n) && promptSrc(n) !== 'own' ? `Prompt lấy từ ${esc(promptSrc(n))} — bấm Tạo<br>(hoặc ▶ Chạy toàn bộ)`
               : dialogueSources(n).length && promptSrc(n) !== 'own' ? 'Prompt = chữ từ khối nối vào<br>+ phần viết thêm — bấm Tạo' : 'Viết prompt rồi bấm Tạo'}</small>`}</div>`;
@@ -662,7 +657,7 @@ function createCanvasPage(CFG) {
       n.ask ? ['❓', n.kind === 'upload' ? 'Hỏi chọn ảnh mỗi lần chạy' : 'Hỏi lại prompt mỗi lần chạy'] : null,
       n.optional ? ['✏', 'Không bắt buộc nhập — để trống vẫn chạy'] : null,
       (n.dialogue || '').trim() ? ['💬', 'Có lời thoại'] : null, (n.vers || []).length ? ['🕘', `${n.vers.length} phiên bản trước`] : null];
-    return `<div class="cv-card${isFlow(n) ? ' cv-gflow' : ''}">${nodeHead(n, kindIconOf(n), n.title || kindName, n.title ? kindName : '', flags,
+    return `<div class="cv-card">${nodeHead(n, kindIconOf(n), n.title || kindName, n.title ? kindName : '', flags,
       busy ? `${Math.round(n.pct || 0)}%` : STATUS[n.status] || '')}${refStrip(n)}
       <div class="cv-media" style="aspect-ratio:${1 / ratio(n)}">${media}${n.status === 'running' ? `<div class="cv-prog"><i style="width:${Math.max(3, Math.round(n.pct || 0))}%"></i></div>` : ''}${busy && url ? `<div class="cv-busy"><div class="cv-spin"></div>${Math.round(n.pct || 0)}%</div>` : ''}</div>
       ${n.status === 'error' && url ? `<div class="cv-err">⚠ ${esc(n.error || '')}</div>` : ''}
@@ -1041,22 +1036,11 @@ function createCanvasPage(CFG) {
     const m = C.meta;
     const sel = (key, items, value, label) => `<label title="${esc(label)}"><select data-f="${key}">${items.map(([v, t]) =>
       `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
-    if (isFlow(n)) {  // 🎥 khối Google Flow: không chọn model; video Veo 8 giây có tiếng — bố cục như bảng cài đặt Flow
-      const spec = m.video_engines[FLOW] || { aspects: ['9:16', '16:9'] };
-      const ASP = { '9:16': ['▯', 'Dọc 9:16'], '16:9': ['▭', 'Ngang 16:9'], '1:1': ['□', 'Vuông 1:1'] };
-      return `<div class="cv-flow-set"><div class="cv-flow-set-h">⚙ Cài đặt video</div>
-        <div class="cv-seg2" role="radiogroup" title="Tỉ lệ khung hình">${spec.aspects.map(a => `<button type="button" data-set="aspect" data-val="${esc(a)}"
-          class="${n.aspect === a ? 'on' : ''}" aria-pressed="${n.aspect === a}"><i>${(ASP[a] || ['▢'])[0]}</i>${esc((ASP[a] || [, a])[1])}</button>`).join('')}</div>
-        <div class="cv-flow-chips" title="${esc(spec.note || '')}"><span>🎥 Veo</span><span>⏱ 8 giây</span><span>1 kết quả</span><span>🔊 có tiếng</span></div>
-        ${sel('voice', (m.voices || []).map(v => [v.value, `🗣 ${v.label}`]), n.voice || '', 'Giọng đọc lời thoại')}
-        <label class="cv-opt-check" title="Tắt: mọi ảnh là thành phần (Ingredients) — Flow tự dựng cảnh mới giữ đúng người / sản phẩm"><input type="checkbox" data-f="first_frame" ${n.first_frame !== false ? 'checked' : ''}> Ảnh đầu làm khung mở đầu</label>
-        ${askCheck(n)}</div>`;
-    }
-    // 🎥 màn Canvas Google Flow: model định sẵn → nhãn thay ô chọn model
+    // 🎬 màn Grok Canvas: model định sẵn → nhãn thay ô chọn model
     const lockTag = kind => `<span class="cv-flow-tag" title="Model định sẵn của màn — đổi ở ⚙ Model">⚙ ${esc(((m.flow || {}).names || {})[kind] || '')}</span>`;
     if (n.kind === 'video') {
       const spec = m.video_engines[n.engine] || Object.values(m.video_engines)[0];
-      return (FLOWSCREEN && !n.part_of ? tplHtml(n) : '') + (FLOWSCREEN ? lockTag('video') : sel('engine', Object.entries(m.video_engines).filter(([k]) => k !== FLOW).map(([k, v]) => [k, v.name]), n.engine, 'Model video'))
+      return (FLOWSCREEN && !n.part_of ? tplHtml(n) : '') + (FLOWSCREEN ? lockTag('video') : sel('engine', Object.entries(m.video_engines).map(([k, v]) => [k, v.name]), n.engine, 'Model video'))
         + sel('aspect', spec.aspects.map(a => [a, a]), n.aspect, 'Tỉ lệ')
         + sel('duration', spec.durations.map(d => [d, d.replace('s', ' giây')]), n.duration, 'Thời lượng')
         + sel('resolution', spec.resolutions.map(r => [r, r]), n.resolution, 'Độ phân giải')
@@ -1093,7 +1077,7 @@ function createCanvasPage(CFG) {
       const refs = list.splice(0, Math.max(0, Math.min(5, room)));
       const b = tagOf;
       const parts = [first ? `Khung đầu: ${b(first)}` : '', refs.length ? `Tham chiếu: ${refs.map(b).join(', ')}` : '',
-        vids.length ? `Video tham chiếu: ${b(vids[0])}${spec.video_input ? '' : ' <i>(model này chỉ lấy 1 khung hình — nên chọn Grok / Dola)</i>'}` : '',
+        vids.length ? `Video tham chiếu: ${b(vids[0])}${spec.video_input ? '' : ' <i>(model này chỉ lấy 1 khung hình — nên chọn Grok)</i>'}` : '',
         list.length || vids.length > 1 ? `<span class="warn-text">Bỏ ${list.length + Math.max(0, vids.length - 1)} file thừa — ${esc(spec.name || '')} nhận tối đa ${spec.max_images} file</span>` : ''].filter(Boolean);
       return (parts.length ? parts.join(' · ') : '⚠ Chưa có file — kéo cổng ＋ của ảnh / video sang node này (nối được nhiều file)') + textNote;
     }
@@ -1151,7 +1135,7 @@ function createCanvasPage(CFG) {
     if (!panel || panel.dataset.for !== n.id) {
       if (panel) panel.remove();
       panel = document.createElement('div');
-      panel.className = `cv-panel${isFlow(n) ? ' cv-panel-flow' : ''}`;  // 🎥 khối Google Flow: bố cục riêng
+      panel.className = 'cv-panel';
       panel.dataset.for = n.id;
       panel.onpointerdown = e => e.stopPropagation();
       panel.onwheel = e => e.stopPropagation();
@@ -1162,9 +1146,6 @@ function createCanvasPage(CFG) {
         ${n.kind === 'image' && !n.angles ? `<div class="cv-refs-add" title="Chọn ảnh trên máy → đính kèm ngay trong khối này (hiện nhỏ trên thẻ) với vai trò — model giữ đúng nhân vật / sản phẩm / bối cảnh / phong cách"><b>📎 Ảnh tham chiếu</b>
           ${IMG_REFS.map(([r, i, l]) => `<button class="btn ghost sm" data-ref-add="${r}" type="button">${i} ${l}</button>`).join('')}</div>
           <div class="cv-refs-list"></div>` : ''}
-        ${isFlow(n) && !n.part_of ? `<div class="cv-flow-sec"><div class="cv-refs-add" title="Ảnh thành phần gửi Google Flow (tối đa 3): chọn ảnh trên máy → đính kèm ngay trong khối (hiện nhỏ trên thẻ)"><b>📎 Thành phần</b>
-          ${IMG_REFS.slice(0, 3).map(([r, i, l]) => `<button class="btn ghost sm" data-ref-add="${r}" type="button">${i} ${l}</button>`).join('')}</div>
-          <div class="cv-refs-list"></div><small class="muted">Ảnh nối dây vào khối cũng được gửi kèm · Flow nhận tối đa 3 ảnh</small></div>` : ''}
         <div class="cv-dialogue-head cv-prompt-head"><b>✎ Prompt</b>
           <select data-prompt-src title="Lấy prompt từ khối chữ đang nối vào (Văn bản, AI viết…), viết trực tiếp, hoặc ghép cả hai"></select></div>
         <textarea placeholder="${n.kind === 'video' ? 'Mô tả chuyển động: người làm gì, máy quay thế nào (VD: cô gái mỉm cười giới thiệu sản phẩm, máy đứng yên)…'
@@ -1282,7 +1263,7 @@ function createCanvasPage(CFG) {
         if (n.kind === 'video' && s.dataset.f === 'duration') autoSplit(n.id);  // clip ngắn lại → lời có thể thành dài
       };
     });
-    panel.querySelectorAll('[data-set]').forEach(b => {  // nút chọn dạng bấm (tỉ lệ khối Google Flow)
+    panel.querySelectorAll('[data-set]').forEach(b => {  // nút chọn dạng bấm
       b.onclick = async () => {
         if (b.classList.contains('on')) return;
         await setOption(n.id, b.dataset.set, b.dataset.val);
@@ -1690,10 +1671,10 @@ function createCanvasPage(CFG) {
 
   function studioHtml(n) {  // khối Studio: sao chép storyboard / prompt (dán vào Grok / Flow nếu làm tay)
     const st = (n.out || {}).studio;
-    if (!st) return `<small class="muted">🎬 Chạy khối → AI chia cảnh, mỗi cảnh 1 khối Video (${FLOWSCREEN ? 'Grok · quay từ ảnh bìa đã duyệt' : 'Google Flow'}), duyệt từng clip rồi mới ghép.</small>`;
+    if (!st) return `<small class="muted">🎬 Chạy khối → AI chia cảnh, mỗi cảnh 1 khối Video (Grok · quay từ ảnh bìa đã duyệt), duyệt từng clip rồi mới ghép.</small>`;
     return `<div class="cv-studio">
       <div class="cv-panel-row"><button class="btn ghost sm" data-studio-copy="all" type="button" title="Toàn bộ storyboard: cảnh, lời thoại, prompt">📋 Sao chép storyboard + prompt</button>
-        <button class="btn ghost sm" data-studio-copy="prompts" type="button" title="Chỉ prompt tiếng Anh từng cảnh — dán vào ${FLOWSCREEN ? 'Grok Imagine' : 'Google Flow'} nếu làm tay">📋 Chỉ prompt tiếng Anh</button></div></div>`;
+        <button class="btn ghost sm" data-studio-copy="prompts" type="button" title="Chỉ prompt tiếng Anh từng cảnh — dán vào Grok Imagine nếu làm tay">📋 Chỉ prompt tiếng Anh</button></div></div>`;
   }
 
   function bindStudio(panel, n) {
@@ -1766,7 +1747,7 @@ function createCanvasPage(CFG) {
   function refStrip(n) {
     const refs = n.ref_urls || [];
     const tc = tplChip(n);
-    const chips = tc || isFlow(n) ? tc + (isFlow(n) ? `<div class="cv-flow-card-chips"><span>Veo</span><span>${esc(n.duration || '8s').replace('s', ' giây')}</span><span>${esc(n.aspect || '9:16')}</span>${refs.length ? `<span>📎 ${refs.length}</span>` : ''}</div>` : '') : '';
+    const chips = tc || '';
     if (!refs.length) return chips;
     return chips + refStripImgs(refs);
   }
@@ -1960,14 +1941,13 @@ function createCanvasPage(CFG) {
     if (!menu.classList.contains('hidden') && C.menuFor === `conv:${n.id}`) { hideMenu(); return; }
     C.menuFor = `conv:${n.id}`;
     anchorEl.dataset.menuAnchor = '1';
-    const cur = n.kind === 'wf' ? `wf:${n.wtype}` : isFlow(n) ? 'flow' : n.kind;
+    const cur = n.kind === 'wf' ? `wf:${n.wtype}` : n.kind;
     const types = Object.entries(C.meta.wf_types).filter(([, s]) => s.menu !== 'hidden');
     const item = (key, icon, name, desc) => `<button data-conv="${esc(key)}" type="button" ${key === cur ? 'disabled' : ''}
         title="${esc(desc)}"><i>${esc(icon)}</i><span><b>${esc(name)}${key === cur ? ' · đang dùng' : ''}</b><small>${esc(desc)}</small></span></button>`;
     menu.className = 'cv-menu cv-menu-blocks';
     const media = item('image', KIND_ICON.image, 'Ảnh', 'Tạo ảnh từ prompt / ảnh tham chiếu')
-      + item('video', KIND_ICON.video, 'Video', 'Tạo video từ ảnh / prompt')
-      + (FLOWSCREEN ? '' : item('flow', '🎥', 'Google Flow', 'Video Veo 8 giây có tiếng trên Google Flow (tài khoản Google, tốn tín dụng Flow)'));
+      + item('video', KIND_ICON.video, 'Video', 'Tạo video từ ảnh / prompt');
     menu.innerHTML = `<div class="cv-menu-title">🔁 Đổi khối ${esc(n.id)}<small class="muted">giữ mã, vị trí, tên, chữ và dây nối còn hợp — kết quả cũ bỏ (↶ hoàn tác được)</small></div>`
       + Object.entries(GROUP_VI).map(([g, label]) => {  // Ảnh / Video đứng đầu nhóm Tạo nội dung
         const rows = types.filter(([, s]) => s.group === g).map(([k, s]) => item(`wf:${k}`, s.icon, s.name, s.desc)).join('');
@@ -2143,13 +2123,10 @@ function createCanvasPage(CFG) {
     const types = Object.entries(C.meta.wf_types);
     const item = (attrs, icon, name, desc) => `<button ${attrs} title="${esc(desc)}"><i>${esc(icon)}</i><span><b>${esc(name)}</b><small>${esc(desc)}</small></span></button>`;
     menu.className = 'cv-menu cv-menu-blocks';
-    // 🎥 nhóm Google Flow (đầu menu): các khối của quy trình Flow — không lặp lại ở nhóm khác
-    // 🎬 màn Grok Canvas: cùng nhóm nhưng video = khối Video (Grok Imagine), không có khối Google Flow
+    // 🎬 nhóm Video (đầu menu): các khối của quy trình làm video — không lặp lại ở nhóm khác
     const FLOW_WF = ['product_studio', 'concat_video', 'dub_vieneu', 'post_video'].filter(k => C.meta.wf_types[k]);
-    const flowGroup = (FLOWSCREEN ? `<b class="cv-menu-flow">🎬 Grok Video</b>`
+    const flowGroup = `<b class="cv-menu-flow">🎬 Grok Video</b>`
       + item('data-blk-node="video"', '🎬', 'Video (Grok)', 'Video Grok Imagine 6 / 10 / 15 giây — nối ảnh khung đầu (nhân vật + sản phẩm), viết chuyển động + lời thoại; lời dài tự tách nhiều video rồi ghép')
-      : `<b class="cv-menu-flow">🎥 Google Flow</b>`
-      + item('data-blk-node="flow"', '🎥', 'Google Flow', 'Video Veo 8 giây có tiếng trên Google Flow — nối ảnh nhân vật / sản phẩm, viết cảnh + lời thoại; lời dài tự tách nhiều video rồi ghép'))
       + FLOW_WF.slice(0, 1).map(k => item(`data-blk="${k}"`, C.meta.wf_types[k].icon, C.meta.wf_types[k].name, C.meta.wf_types[k].desc)).join('')
       + item('data-blk-node="image"', '🖼', 'Ảnh', 'Tạo ảnh khung đầu / ảnh tham chiếu (📎 đính kèm nhân vật, sản phẩm ngay trong khối)')
       + FLOW_WF.slice(1).map(k => item(`data-blk="${k}"`, C.meta.wf_types[k].icon, C.meta.wf_types[k].name, C.meta.wf_types[k].desc)).join('');
@@ -3615,7 +3592,7 @@ function createCanvasPage(CFG) {
     }
   }
 
-  // ================================================================ 🎥 màn Canvas Google Flow: ⚙ Model định sẵn
+  // ================================================================ 🎬 màn Grok Canvas: ⚙ Model định sẵn
   function modelLine() {
     const f = (C.meta && C.meta.flow) || {};
     const n = f.names || {};

@@ -496,7 +496,7 @@ select option{background:#1c231d}
 .wb-acts{gap:5px;flex-wrap:wrap}
 .wb-acts .btn{padding:5px 8px;font-size:11.5px}
 
-/* form duyệt đề xuất của model (Muse, ChatGPT…) */
+/* form duyệt đề xuất của model (ChatGPT, Gemini…) */
 .offer-overlay{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;background:rgba(0,0,0,.55);padding:13px}
 .offer-overlay.hidden{display:none}
 .offer-card{width:min(620px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:14px;background:var(--panel,#141a15);border:1px solid var(--lime);box-shadow:0 20px 60px rgba(0,0,0,.5)}
@@ -745,10 +745,6 @@ select option{background:#1c231d}
 .set-cli-btns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .set-cli-row{grid-template-columns:140px minmax(0,1fr) 150px auto}
 .set-cli-key{grid-column:1 / -1;margin:0}
-.set-cli-muse{grid-column:1 / -1;display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap}
-.set-cli-muse > small:last-child{flex-basis:100%}
-.set-cli-paste{flex-basis:100%;display:flex;gap:6px;align-items:flex-start}
-.set-cli-paste textarea{flex:1;min-width:0;font-family:ui-monospace,Consolas,monospace;font-size:11px}
 .set-cli-job{border:1px solid var(--line2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
 .set-cli-job pre{max-height:180px;overflow:auto;margin:0;font-size:11px;white-space:pre-wrap;background:var(--card2,#111);padding:6px;border-radius:6px}
 

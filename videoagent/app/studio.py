@@ -40,10 +40,6 @@ from .util import read_json, slugify, unique_dir, write_json
 
 log = logging.getLogger(__name__)
 STUDIO_DIR = "_studio"
-# Studio Muse AI: dự án riêng (thư mục _studio_muse, sự kiện mstudio_*), mọi bước chỉ dùng Muse (muse.ai)
-MUSE_DIR = "_studio_muse"
-MUSE_LOCK = {"model": "muse_browser", "image_engine": "muse_browser", "video_engine": "muse_browser",
-             "post_model": "muse_browser"}
 SCENE_TEMPLATE = "studio-canh"
 WIDTH, HEIGHT, FPS = 1080, 1920, 30  # mặc định: video dọc 9:16 (Reels / TikTok)
 # tỉ lệ khung hình → (nhãn, kích thước video ghép, mô tả tiếng Anh cho prompt ảnh, mô tả tiếng Việt cho storyboard)
@@ -147,7 +143,7 @@ FACE_LOCK = ("IDENTITY LOCK (highest priority): every person is EXACTLY the same
 
 
 def identity_lock(scene: dict, options: dict, bible: dict | None = None) -> str:
-    """Câu khoá nhân vật đặt ĐẦU prompt clip (model video, nhất là Muse, hay vẽ lại mặt): khuôn mặt luôn giữ nguyên;
+    """Câu khoá nhân vật đặt ĐẦU prompt clip (model video hay vẽ lại mặt): khuôn mặt luôn giữ nguyên;
     trang phục giữ như bảng nhân vật (lock_outfit) hoặc giữ đúng như khung đầu của cảnh này."""
     bible = bible or {}
     roster = bible.get("characters") or []
@@ -1173,7 +1169,7 @@ def ask_model(settings, options: dict, prompt: str, *, complete=None, what: str 
             provider.start_url = str(options.get("chat_url") or "")  # tiếp tục đúng cuộc trò chuyện cũ (nếu có)
             log(f"Đang chờ {provider.site.name} {what} (tối đa {provider.timeout_s // 60} phút)"
                 + (" — đang hiện cửa sổ trình duyệt" if options.get("show_browser") else ""))
-            # ảnh đính kèm (vd. lưới khung hình video mẫu cho Muse, ảnh kết quả cho trợ lý Canvas) — chỉ khi bên gọi truyền vào
+            # ảnh đính kèm (vd. ảnh kết quả cho trợ lý Canvas) — chỉ khi bên gọi truyền vào
             text = provider.generate(system + "\n\n" + prompt, images=images or None, complete=complete)
             options["_last_url"] = provider.last_url  # bên gọi lưu lại để lần sau nhắn tiếp đúng cuộc trò chuyện
             return text
@@ -1208,26 +1204,22 @@ def fit_clip(clip_dur: float, voice_dur: float) -> tuple[float, float]:
 class StudioRunner:
     """Chạy việc của Studio trong hàng đợi riêng (sự kiện studio_*); ảnh/video giao cho hàng đợi Tạo ảnh / Tạo video."""
 
-    def __init__(self, settings, license_mgr, emit, images, videos, variant: str = "studio") -> None:
+    def __init__(self, settings, license_mgr, emit, images, videos) -> None:
         self.settings = settings
         self.license = license_mgr
         self.images, self.videos = images, videos
         self.cast = None  # CastRunner (màn Nhân vật & Layout) — api.py gắn vào
         self._emit = emit
-        self.muse = variant == "muse"  # Studio Muse AI: khoá mọi model về Muse
-        self.prompt_only = not self.muse  # Studio: Bible → Storyboard → Prompt (copy / xuất ra công cụ ngoài)
-        self.prefix = "mstudio_" if self.muse else "studio_"
-        self.store = Store(settings, MUSE_DIR if self.muse else STUDIO_DIR)
-        if not self.muse:
-            self.store.options_hook = self._shared_models
+        self.prompt_only = True  # Studio: Bible → Storyboard → Prompt (copy / xuất ra công cụ ngoài)
+        self.prefix = "studio_"
+        self.store = Store(settings, STUDIO_DIR)
+        self.store.options_hook = self._shared_models
         self.pool = TaskPool(self.prefix, emit, lambda: settings.get("max_parallel_studio") or 2)
         self._active: dict[str, str] = {}
         self._start_lock = threading.Lock()
 
     def _clean(self, raw: dict) -> dict:
-        """Chuẩn hoá tuỳ chọn dự án; Studio Muse AI: viết storyboard, ảnh, clip, hậu kỳ luôn dùng Muse."""
-        if self.muse:
-            return {**clean_options(raw, self.settings), **MUSE_LOCK, "frame_lock": False}  # khoá khung hình: chỉ Studio
+        """Chuẩn hoá tuỳ chọn dự án."""
         out = clean_options(model_prefs.apply_studio(raw, self.settings), self.settings)
         # chỉ sinh prompt: nhân vật nói giọng gốc trong clip (công cụ ngoài tạo tiếng), app không ghép / lồng tiếng /
         # vẽ livestream; khung đầu luôn vẽ từ prompt ảnh (kèm ảnh tham chiếu)
@@ -1506,7 +1498,7 @@ class StudioRunner:
         if action not in ("storyboard", "scenes", "assemble", "make", "post"):
             raise StudioError("Việc không hợp lệ")
         if self.prompt_only and action == "post":
-            raise StudioError("Studio không có hậu kỳ AI — dùng Studio Muse AI nếu cần")
+            raise StudioError("Studio không có hậu kỳ AI — dùng khối Hậu kỳ video trong Workflow / Canvas")
         if self.prompt_only and action != "storyboard" and not ((self.store.load(pid).get("prompts") or {}).get("scenes")):
             # Studio: tạo ảnh / clip / ghép chỉ khi đã có prompt khớp storyboard (Bible → Storyboard → Kiểm tra → Prompt)
             raise StudioError("Chưa có prompt (hoặc storyboard vừa sửa) — bấm ⚡ Sinh prompt trước rồi mới tạo video")
@@ -1667,7 +1659,7 @@ class StudioRunner:
             if action == "storyboard":
                 if no_storyboard(self.store.load(pid)["options"]):
                     self._direct_story(pid)
-                    # không storyboard: không có gì để duyệt → (Studio Muse AI) làm cảnh → ghép luôn
+                    # không storyboard: không có gì để duyệt → làm cảnh → ghép luôn
                     action = "" if self.prompt_only else "make"
                 else:
                     self._storyboard(pid)

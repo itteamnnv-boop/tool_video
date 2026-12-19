@@ -20,32 +20,6 @@ ENGINES = {
                 "Gửi kèm tối đa 3 ảnh tham chiếu (nhật ký báo nếu Gemini nhận thiếu).",
         "regular_mode": True,  # có thể chọn 'Video thông thường' (Gemini viết kịch bản, app tự dựng)
     },
-    "dola_browser": {
-        "name": "Dola · Seedance (trình duyệt)",
-        "durations": ["5s", "10s"], "resolutions": ["720p"],
-        "aspects": ["9:16", "16:9", "1:1", "3:4", "4:3", "21:9"], "max_images": 4, "video_input": True,
-        "note": "Dùng AI Creation → Video của dola.com (Seedance). Cần đăng nhập Dola (Provider Dola Browser → Đăng nhập).",
-    },
-    "muse_browser": {
-        "name": "Meta · Muse Video (trình duyệt)",
-        "durations": ["5s", "10s"], "resolutions": ["720p"], "aspects": ["9:16", "16:9", "1:1"], "max_images": 3,
-        "note": "Trợ lý Muse của Meta (muse.ai). Muse Video đang mở dần — tài khoản chưa có thì Muse chỉ trả lời "
-                "bằng chữ và app báo lỗi rõ. Cần đăng nhập Muse trong Profile trình duyệt.",
-    },
-    "flow_browser": {
-        "name": "Google Flow · Veo (trình duyệt)",
-        "durations": ["8s"], "resolutions": ["720p"], "aspects": ["9:16", "16:9"], "max_images": 3,
-        "note": "Google Flow (labs.google/fx/tools/flow) tạo video Veo có tiếng, mỗi video tốn tín dụng Flow. Dùng tài khoản "
-                "Google đã đăng nhập — gán “Google Flow” cho profile ở Profile trình duyệt rồi bấm Đăng nhập. App dùng chung "
-                "1 dự án Flow cho mọi video.",
-    },
-    "qwen_browser": {
-        "name": "Qwen · Create Video (trình duyệt)",
-        "durations": ["5s", "10s"], "resolutions": ["720p"],
-        "aspects": ["16:9", "9:16", "1:1", "4:3", "3:4"], "max_images": 1,
-        "note": "Chế độ Create Video của chat.qwen.ai (tài khoản Qwen đã đăng nhập). Nhận 1 ảnh khung đầu. Gán “Qwen” cho "
-                "profile ở Profile trình duyệt rồi bấm Đăng nhập.",
-    },
     "gemini_api": {
         "name": "Gemini · Veo (API key)",
         "durations": ["4s", "6s", "8s"], "resolutions": ["720p", "1080p"], "aspects": ["9:16", "16:9"], "max_images": 3,
@@ -54,11 +28,25 @@ ENGINES = {
 }
 
 
-LEGACY = {"aistudio_browser": "flow_browser"}  # model đã bỏ → model thay thế (khối / cài đặt cũ vẫn chạy)
+# model đã bỏ (Dola/Seedance, Muse, Google Flow, Qwen…) → Grok Imagine: khối / cài đặt / workflow cũ vẫn chạy
+LEGACY = {k: "grok_browser" for k in ("aistudio_browser", "flow_browser", "dola_browser", "muse_browser", "qwen_browser")}
 
 
 def resolve(engine) -> str:
     return LEGACY.get(str(engine or ""), engine)
+
+
+class _Engines(dict):
+    """Bảng engine: tra tên engine đã bỏ (LEGACY) → engine thay thế; liệt kê / `in` chỉ có engine còn dùng."""
+
+    def __missing__(self, key):
+        alt = LEGACY.get(key)
+        if alt is None:
+            raise KeyError(key)
+        return self[alt]
+
+
+ENGINES = _Engines(ENGINES)
 
 
 def _seconds(value: str) -> int:
@@ -67,7 +55,7 @@ def _seconds(value: str) -> int:
 
 def normalize_options(engine: str, options: dict) -> dict:
     """Đưa tuỳ chọn của template về giá trị engine hỗ trợ (thời lượng gần nhất không vượt quá, v.v.)."""
-    spec = ENGINES[engine]
+    spec = ENGINES[resolve(engine)]
     out = dict(options)
     want = _seconds(options.get("duration") or spec["durations"][-1])
     fitting = [d for d in spec["durations"] if _seconds(d) <= want]
@@ -95,20 +83,6 @@ def generate(engine: str, prompt: str, out_path: Path, *, options: dict, images:
         from .gemini_veo import generate_video_browser
         generate_video_browser(prompt, out_path, channel=settings.get("browser_channel"), show_browser=show_browser,
                                **common)
-    elif engine == "dola_browser":
-        from .dola_video import generate_video as dola_generate
-        dola_generate(prompt, out_path, channel=settings.get("browser_channel"), show_browser=show_browser, **common)
-    elif engine == "muse_browser":
-        from .muse_browser import muse_video
-        muse_video(prompt, out_path, channel=settings.get("browser_channel"), show_browser=show_browser, **common)
-    elif engine == "flow_browser":
-        from .flow_video import generate_video as flow_generate
-        flow_generate(prompt, out_path, project_url=settings.get("flow_project_url") or "",
-                      remember_project=lambda url: settings.update({"flow_project_url": url}),
-                      channel=settings.get("browser_channel"), show_browser=show_browser, **common)
-    elif engine == "qwen_browser":
-        from .qwen_video import generate_video as qwen_generate
-        qwen_generate(prompt, out_path, channel=settings.get("browser_channel"), show_browser=show_browser, **common)
     elif engine == "gemini_api":
         from .gemini_veo import generate_video_api
         generate_video_api(prompt, out_path, api_key=settings.get("gemini_api_key"), model=settings.get("veo_model"),
