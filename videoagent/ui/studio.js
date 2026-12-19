@@ -70,8 +70,8 @@ function createStudioPage(CFG) {
   }
 
   // ------------------------------------------------------------ màn quản lý dự án
-  const LIST_FILTERS = [['all', 'Tất cả'], ['running', 'Đang chạy'], ['todo', PROMPT ? 'Chưa có prompt' : 'Chưa có video'],
-    ['done', PROMPT ? 'Đã có prompt' : 'Đã có video']];
+  const LIST_FILTERS = [['all', 'Tất cả'], ['running', 'Đang chạy'], ['todo', 'Chưa có prompt'],
+    ['done', 'Đã có prompt']];
   function listedProjects() {
     const q = (S.q || '').trim().toLowerCase();
     const f = S.filter || 'all';
@@ -92,7 +92,7 @@ function createStudioPage(CFG) {
         <button class="st-pthumb" data-open="${esc(p.id)}" type="button" title="Mở dự án">
           ${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '<span>🎬</span>'}
           <i class="st-pbadge ${esc(status)}">${esc(p.running ? 'Đang chạy' : STATUS[p.status] || p.status)}</i>
-          ${hasOut(p) ? `<i class="st-pfinal">${PROMPT ? '📋 Có prompt' : '🎞 Có video'}</i>` : ''}</button>
+          ${hasOut(p) ? `<i class="st-pfinal">📋 Có prompt</i>` : ''}</button>
         <div class="st-pbody">
           <button class="st-pname" data-open="${esc(p.id)}" type="button" title="${esc(p.name)}">${esc(p.name)}</button>
           <p class="st-pidea">${esc(p.idea || '')}</p>
@@ -237,7 +237,7 @@ function createStudioPage(CFG) {
           : (o.cast_characters || []).length
             ? 'App ghép nhân vật đã chọn vào ảnh layout 1 lần (1 lượt tạo ảnh), giữ đúng điểm ảnh gốc ngoài vùng người — mọi cảnh dùng khung này.'
             : 'Người có sẵn trong ảnh layout nói lời thoại (không thêm người mới). Muốn đặt nhân vật vào ghế trống: chọn nhân vật ở trên.'}</small></span></label>` : ''}` : ''}
-      ${PROMPT ? '<small class="muted">🔒 Mô tả nhân vật / bối cảnh trong thư viện được chèn NGUYÊN VĂN vào mọi prompt (IDENTITY / SETTING LOCK) — AI không viết lại.</small>' : ''}
+      <small class="muted">🔒 Mô tả nhân vật / bối cảnh trong thư viện được chèn NGUYÊN VĂN vào mọi prompt (IDENTITY / SETTING LOCK) — AI không viết lại.</small>
       <small class="muted">Sửa nhân vật / layout ở màn <button class="link" data-goto-cast type="button">Nhân vật &amp; Layout</button> — dự án dùng bản mới nhất khi tạo ảnh.</small></div>`;
   }
 
@@ -269,7 +269,7 @@ function createStudioPage(CFG) {
       'Model video làm chuyển động từ ảnh ⭐ có sẵn (bộ kết hợp → nhân vật trong cảnh → layout). Không tốn lượt tạo ảnh.'],
     ['ai', '✨ AI tạo khung đầu mới mỗi cảnh', 'Model ảnh vẽ khung mới theo từng cảnh, gửi ảnh ⭐ làm tham chiếu (đa dạng góc / bối cảnh hơn).']];
   function frameMode(o) {
-    if (PROMPT) return o.frame_lock !== false && o.cast_layout ? 'direct' : 'ai';
+    return o.frame_lock !== false && o.cast_layout ? 'direct' : 'ai';
     const hasLayout = Boolean(o.cast_layout || o.cast_combo);
     if (!(hasLayout || (o.cast_characters || []).length) || o.scene_style === 'whiteboard') return 'ai';
     let m = o.frame_mode || (o.cast_direct === false ? 'ai' : hasLayout ? 'keep' : 'direct');
@@ -618,7 +618,7 @@ function createStudioPage(CFG) {
     // khung video chỉ dùng khi nguồn kịch bản = video phân tích (nguồn ý tưởng: không cần video);
     // form Dự án mới đã đặt khung video ở đầu trang → ở đây chỉ hiện trong Cài đặt của dự án đang mở
     const rvHere = o.source_mode === 'video' && Boolean(S.cur);
-    return `${grp('content', PROMPT ? '🔒 Bible — nhân vật, bối cảnh, sản phẩm' : '🎬 Nội dung &amp; nhân vật', esc(sums.content), `${rvHere ? refVideoHtml(o, dis) : ''}${castHtml(o, dis)}${PROMPT ? productLockHtml(o, dis) : ''}`)}
+    return `${grp('content', '🔒 Bible — nhân vật, bối cảnh, sản phẩm', esc(sums.content), `${rvHere ? refVideoHtml(o, dis) : ''}${castHtml(o, dis)}${PROMPT ? productLockHtml(o, dis) : ''}`)}
       ${grp('video', '🎥 Hình ảnh &amp; video', esc(sums.video), `<label class="field"><span>Độ dài video</span><select data-opt="length" ${dis} title="Chọn mốc có sẵn hoặc ✎ Tự nhập số giây">${selectOptions([...lengthChoices(o).map(n => [n, lengthLabel(o, n)]), ['custom', '✎ Tự nhập…']], o.length)}</select></label>
       ${PROMPT ? '' : boardToggleHtml(o, dis)}
       <label class="check st-wide"><input type="checkbox" data-opt="natural_look" ${o.natural_look !== false ? 'checked' : ''} ${dis}>
@@ -694,7 +694,7 @@ function createStudioPage(CFG) {
         ${step ? '<button class="btn ghost" data-wiz-go="-1" type="button">← Quay lại</button>' : '<span></span>'}
         <small class="muted">Bước ${step + 1}/${WIZ.length}${step && step < WIZ.length - 1 ? ' · có thể bỏ qua — đã có giá trị mặc định' : ''}</small>
         ${step < WIZ.length - 1 ? '<button class="btn primary" data-wiz-go="1" type="button">Tiếp →</button>'
-          : `<button class="btn primary big st-go" data-create type="button">${S.batch ? `Tạo <span id="stGoN">${n}</span> ${PROMPT ? 'dự án' : 'video'} →`
+          : `<button class="btn primary big st-go" data-create type="button">${S.batch ? `Tạo <span id="stGoN">${n}</span> dự án →`
             : PROMPT ? (o.kind === 'single' && o.source_mode !== 'video' ? '⚡ Tạo clip đơn →' : '✍ Bắt đầu — viết storyboard →')
             : o.flow === 'auto' ? '⚡ Bắt đầu — chạy liên tục tới video →' : '✍ Bắt đầu — viết storyboard →'}</button>`}
       </div></div>`;
@@ -716,8 +716,8 @@ function createStudioPage(CFG) {
     const d = S.draft, o = d.options;
     if (step !== 0) return '';
     if (o.source_mode === 'video') return S.newRefVideo ? '' : 'Dán link / chọn file video rồi bấm 🔍 Phân tích trước';
-    if (S.batch) return ideaLines(d.idea).length ? '' : (PROMPT ? 'Nhập ít nhất 1 sản phẩm / chủ đề (mỗi dòng 1 dự án)' : 'Nhập ít nhất 1 ý tưởng (mỗi dòng 1 video)');
-    if (PROMPT) return ((d.form || {}).chu_de || '').trim().length >= 3 ? '' : 'Nhập “Sản phẩm / chủ đề”';
+    if (S.batch) return ideaLines(d.idea).length ? '' : 'Nhập ít nhất 1 sản phẩm / chủ đề (mỗi dòng 1 dự án)';
+    return ((d.form || {}).chu_de || '').trim().length >= 3 ? '' : 'Nhập “Sản phẩm / chủ đề”';
     return (d.idea || '').trim().length >= 10 ? '' : 'Hãy mô tả ý tưởng video (ít nhất 1 câu)';
   }
 
@@ -1072,7 +1072,7 @@ function createStudioPage(CFG) {
   }
 
   function projectHtml() {
-    if (PROMPT) return promptProjectHtml();
+    return promptProjectHtml();
     const p = S.cur, d = S.draft, run = p.running;
     const durations = (S.meta.video_engines[d.options.video_engine] || { durations: ['10s'] }).durations.map(x => parseInt(x, 10));
     const total = d.scenes.reduce((a, s) => a + (+s.seconds || 0), 0);
@@ -1980,7 +1980,7 @@ function createStudioPage(CFG) {
     S.tasks[res.result.task] = res.result.project.id;
     S.cur = res.result.project; S.draft = clone(S.cur); S.dirty = false; S.refs = []; S.newLogo = ''; S.newRefVideo = null; S.logs = []; S.wiz = 0; S.wizMax = 0;
     S.progress = { pct: 0, status: 'Đang viết storyboard' };
-    toast(PROMPT && d.options.kind === 'single' ? 'Đang tạo cảnh từ form…' : d.options.auto && !PROMPT ? 'Đang viết storyboard rồi tự làm video…' : 'Đang viết storyboard…', 'ok');
+    toast(d.options.kind === 'single' ? 'Đang tạo cảnh từ form…' : 'Đang viết storyboard…', 'ok');
     await loadList();
     render();
   }
@@ -1999,7 +1999,7 @@ function createStudioPage(CFG) {
     if (!res.ok) return toast(res.error, 'error');
     res.result.tasks.forEach((task, i) => { S.tasks[task] = res.result.projects[i].id; });
     S.draft = null; S.refs = []; S.newLogo = ''; S.cur = null; S.wiz = 0; S.wizMax = 0;
-    toast(`Đã tạo ${res.result.projects.length} dự án — đang xếp hàng ${PROMPT ? 'viết storyboard' : 'làm video'}`, 'ok');
+    toast(`Đã tạo ${res.result.projects.length} dự án — đang xếp hàng viết storyboard`, 'ok');
     await loadList();
     render();
   }

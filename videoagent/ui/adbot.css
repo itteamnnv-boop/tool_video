@@ -95,19 +95,9 @@
 .ar-tab:hover{color:var(--text)}
 .ar-tab.on{color:var(--lime);border-bottom-color:var(--lime)}
 .ar-badge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:99px;background:#d98a2b;color:#1b1206;font:800 10.5px var(--mono)}
-.ar-compose{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
-.ar-chead{display:flex;flex-direction:column;gap:3px}
-.ar-chead b{font-size:14px}
-.ar-chead small{font-size:11.5px}
-.ar-compose textarea{width:100%;min-height:96px;resize:vertical;font-size:12.5px;line-height:1.5}
-.ar-crow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
-.ar-crow small{font-size:11px;align-self:center}
 .ar-sp{flex:1}
 .ar-field{display:flex;flex-direction:column;gap:4px;min-width:0}
 .ar-field>span{font-size:11px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:6px}
-.ar-crow .ar-field select{min-width:260px}
-.ar-ai{align-self:center}
-.ar-ai span{font-size:12.5px;font-weight:600}
 .ar-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
 .ar-bar input{flex:1;min-width:220px}
 .ar-filters{display:flex;gap:5px;flex-wrap:wrap}
@@ -183,14 +173,12 @@
 .ar-confirm ul{margin:8px 0 12px;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
 .ar-confirm li.spend{color:#f2b968;font-weight:600}
 
-.ar-claude-note{font-size:11.5px;line-height:1.5;color:#c9d2c6;padding:8px 11px;border-radius:9px;background:#1b1626;border:1px solid #4a3a6b}
 .ar-src{font:700 10px var(--mono);padding:2px 7px;border-radius:99px;background:#1f281f;color:#c9d2c6}
 .ar-src.claude{background:#2a2140;color:#d8c4ff}
 .ar-analysis{display:flex;flex-direction:column;gap:3px;padding:8px 11px;border-radius:9px;background:#17131f;border:1px solid #3b2f55}
 .ar-analysis small{font-size:11px;color:#c5b2f0;font-weight:700}
 .ar-analysis p{margin:0;font-size:12px;line-height:1.5;white-space:pre-wrap}
 .ar-unv{font-style:normal;font-size:11px;color:#f0a49a}
-.ar-show{align-self:center;font-size:12.5px}
 
 /* ---------- chat với Claude (adreq.js) ---------- */
 .ac-wrap{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:14px;height:calc(100vh - 120px);min-height:420px}

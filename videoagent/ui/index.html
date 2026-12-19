@@ -141,17 +141,13 @@
 <div class="shell">
 <nav class="sidebar" id="sidebar">
   <div class="sb-group">CHỨC NĂNG</div>
-  <button class="sb-item" data-view="studio" title="Studio — storyboard → video dài">
+  <button class="sb-item" data-view="studio" title="Studio — ý tưởng → storyboard → prompt từng cảnh">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M13 5v4M18 5v4M10 12.5v4l3.5-2z"/></svg></span>
     <span class="sb-label">Studio</span>
   </button>
-  <button class="sb-item" data-view="canvas" title="Canvas — bảng node ảnh / video kiểu Kling (tạo ảnh, nối sang video, sửa, phóng to)">
+  <button class="sb-item" data-view="canvas" title="Canvas — bảng node ảnh / video: tạo ảnh, nối sang video, viết content, đăng bài (gồm cả bảng Grok Canvas — model định sẵn)">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="7" height="9" rx="1.5"/><rect x="14.5" y="11" width="7" height="9" rx="1.5"/><path d="M9.5 8.5c4 0 1 7 5 7"/></svg></span>
     <span class="sb-label">Canvas</span>
-  </button>
-  <button class="sb-item" data-view="fcanvas" title="Grok Canvas — như Canvas, model định sẵn: viết / xử lý / tạo ảnh bằng ChatGPT trình duyệt, tạo video Grok Imagine, điều phối Claude trình duyệt (đổi ở ⚙ Model của màn)">
-    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="7" height="9" rx="1.5"/><rect x="14.5" y="11" width="7" height="9" rx="1.5"/><path d="M9.5 8.5c4 0 1 7 5 7"/><path d="M16 5.5l3 1.7-3 1.7z"/></svg></span>
-    <span class="sb-label">Grok Canvas</span>
   </button>
   <button class="sb-item" data-view="tvc" title="Trợ lý TVC — video livestream bán hàng 9:16 (người mẫu tự nói, khung live, phụ đề, hiệu ứng) → draft CapCut, theo quy trình skill tvc-livestream-capcut">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><circle cx="12" cy="9.5" r="2.4"/><path d="M8.5 15.5c.8-1.6 2-2.4 3.5-2.4s2.7.8 3.5 2.4"/><circle cx="9" cy="5.3" r=".7" fill="currentColor"/><path d="M10.5 5.3h4"/></svg></span>
@@ -160,18 +156,6 @@
   <button class="sb-item" data-view="channel" title="Trợ lý nuôi kênh — giao việc, Claude điều phối ChatGPT / Gemini / Grok tạo ảnh bám tài nguyên của kênh, tự chấm, bạn góp ý">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1"/><path d="M17.5 3.5l1 2 2 1"/></svg></span>
     <span class="sb-label">Trợ lý nuôi kênh</span>
-  </button>
-  <button class="sb-item" data-view="setup" title="Cài đặt công cụ — kiểm tra / cài Node, Python, ffmpeg, Claude Code, Codex, capcut-cli, skill TVC… cho máy này">
-    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17v3h3l5.5-5.5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.6-.6-2.3z"/></svg></span>
-    <span class="sb-label">Cài đặt công cụ</span><span class="sb-badge hidden" id="sbSetupCount">0</span>
-  </button>
-  <button class="sb-item" data-view="users" title="Người dùng — tài khoản đăng nhập Giao diện Web, vai trò, quyền từng màn, giới hạn lượt">
-    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.4.2 4 1.7 4.5 4.3"/></svg></span>
-    <span class="sb-label">Người dùng</span>
-  </button>
-  <button class="sb-item" data-view="mcp" title="Kết nối MCP — nối app với nguồn dữ liệu (thư mục, cơ sở dữ liệu, Drive…); Trợ lý Canvas chỉ đọc qua các công cụ bạn cho phép">
-    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3v4M15 3v4"/><rect x="6" y="7" width="12" height="6" rx="2"/><path d="M12 13v3a4 4 0 0 1-4 4H6"/></svg></span>
-    <span class="sb-label">Kết nối MCP</span>
   </button>
   <button class="sb-item" data-view="cast" title="Nhân vật & Layout cố định — dùng cho Studio">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8.5" cy="8" r="3.2"/><path d="M3 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><rect x="14.5" y="4" width="6.5" height="9" rx="1.5"/><path d="M14.5 10.5l2-2 2 2 2.5-2.5"/></svg></span>
@@ -199,14 +183,22 @@
     <span class="sb-label">Quản lý bài đăng</span><span class="sb-badge" id="sbPostCount">0</span>
   </button>
   <div class="sb-group">WORKFLOW</div>
-  <button class="sb-item" data-view="wf-list" title="Workflow (cũ) — vẫn dùng khi cần Tạo video theo template / tạo, sửa template video. Quy trình mới nên dựng ở Canvas (nhập workflow cũ: Canvas → ⇩ Từ Workflow / mẫu)">
+  <button class="sb-item" data-view="wf-list" title="Workflow — danh sách quy trình tạo video theo template; mở một workflow để thiết kế, chạy">
     <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 15.5h7M14 19.5h5"/></svg></span>
-    <span class="sb-label">Workflow (cũ)</span><span class="sb-badge" id="sbWfCount">0</span><i class="sb-dot hidden" id="sbWfRunning" title="Đang chạy"></i>
+    <span class="sb-label">Workflow</span><span class="sb-badge" id="sbWfCount">0</span><i class="sb-dot hidden" id="sbWfRunning" title="Đang chạy"></i>
   </button>
-  <!-- Thiết kế workflow: mở từ Danh sách workflow (nút Mở / + Tạo workflow) — bỏ class hidden để hiện lại trên thanh bên -->
-  <button class="sb-item hidden" data-view="workflow" title="Thiết kế workflow">
-    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="4" width="6" height="5" rx="1.5"/><rect x="15.5" y="4" width="6" height="5" rx="1.5"/><rect x="9" y="15" width="6" height="5" rx="1.5"/><path d="M8.5 6.5h7M18.5 9v3a2 2 0 0 1-2 2H12v1M5.5 9v3a2 2 0 0 0 2 2H12"/></svg></span>
-    <span class="sb-label">Thiết kế workflow</span>
+  <div class="sb-group">QUẢN TRỊ</div>
+  <button class="sb-item" data-view="users" title="Người dùng — tài khoản đăng nhập Giao diện Web, vai trò, quyền từng màn, giới hạn lượt">
+    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.2 3-5 6-5s5.4 1.8 6 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.2c2.4.2 4 1.7 4.5 4.3"/></svg></span>
+    <span class="sb-label">Người dùng</span>
+  </button>
+  <button class="sb-item" data-view="setup" title="Cài đặt công cụ — kiểm tra / cài Node, Python, ffmpeg, Claude Code, Codex, capcut-cli, skill TVC… cho máy này">
+    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14.7 6.3a4 4 0 0 0-5.2 5.2L4 17v3h3l5.5-5.5a4 4 0 0 0 5.2-5.2l-2.4 2.4-2.3-.6-.6-2.3z"/></svg></span>
+    <span class="sb-label">Cài đặt công cụ</span><span class="sb-badge hidden" id="sbSetupCount">0</span>
+  </button>
+  <button class="sb-item" data-view="mcp" title="Kết nối MCP — nối app với nguồn dữ liệu (thư mục, cơ sở dữ liệu, Drive…); Trợ lý Canvas chỉ đọc qua các công cụ bạn cho phép">
+    <span class="sb-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 3v4M15 3v4"/><rect x="6" y="7" width="12" height="6" rx="2"/><path d="M12 13v3a4 4 0 0 1-4 4H6"/></svg></span>
+    <span class="sb-label">Kết nối MCP</span>
   </button>
   <div class="sb-group hidden">CHIẾN DỊCH</div><!-- tạm ẩn nhóm Chiến dịch: bỏ class hidden ở dòng này và 4 nút bên dưới để hiện lại -->
   <button class="sb-item hidden" data-view="camp-new" title="Tạo chiến dịch">
@@ -282,7 +274,7 @@
         <div class="row ai-actions">
           <button class="btn ghost" id="copyPromptBtn" type="button">Sao chép prompt</button>
           <button class="btn ghost hidden" id="resetPromptBtn" type="button" title="Bỏ phần sửa tay, điền lại prompt từ template + biến">↺ Dùng prompt gốc</button>
-          <small class="muted">Engine tạo video theo Provider AI: Grok Browser → Grok Imagine · Gemini Browser / Gemini API → Veo. Ô Nội dung không dùng cho template này.</small>
+          <small class="muted">Engine tạo video theo Model AI: Grok → Grok Imagine · Gemini → Veo. Ô Nội dung không dùng cho template này.</small>
         </div>
       </div>
 
@@ -330,14 +322,13 @@
       </div>
 
       <div class="card">
-        <div class="card-title">AI TẠO NỘI DUNG &amp; HÌNH ẢNH <span class="tag">Provider · API · Model</span></div>
+        <div class="card-title">AI TẠO NỘI DUNG &amp; HÌNH ẢNH <span class="tag">Model · Tài khoản</span></div>
         <div class="grid2">
-          <label class="field"><span>Provider AI</span>
+          <label class="field"><span>Model AI</span>
             <select id="provider">
-              <option value="gemini_browser">Gemini Browser (free)</option>
-              <option value="grok_browser">Grok Browser (free)</option>
-              <option value="claude_browser">Claude Browser (viết kịch bản)</option>
-              <option value="gemini_api">Gemini API (API key)</option>
+              <option value="gemini_browser">Gemini</option>
+              <option value="grok_browser">Grok</option>
+              <option value="claude_browser">Claude (viết kịch bản)</option>
               <option value="offline">Offline (không dùng AI)</option>
             </select>
           </label>
@@ -348,7 +339,6 @@
               <button class="btn ghost" id="geminiLoginBtn" type="button">Đăng nhập</button>
             </div>
           </div>
-          <label class="field hidden" id="modelBox"><span>Model</span><input id="geminiModel" placeholder="gemini-2.5-flash"></label>
         </div>
       </div>
 
@@ -673,9 +663,8 @@
 <section class="panel page hidden" id="page-studio">
   <div class="page-head">
     <small class="eyebrow">STUDIO</small>
-    <h2>Ý tưởng → storyboard → video dài</h2>
-    <p class="muted">AI viết storyboard 5–24 cảnh (sửa được), mỗi cảnh tạo ảnh khung đầu rồi model video làm chuyển động; app đọc giọng,
-      thêm phụ đề, nhạc nền và ghép thành video 30–90 giây. Ảnh / clip chạy trong hàng đợi Tạo hình ảnh / Tạo video.</p>
+    <h2>Ý tưởng → storyboard → prompt từng cảnh</h2>
+    <p class="muted">Khoá nhân vật, bối cảnh, sản phẩm (Bible) → AI viết storyboard 5–24 cảnh (sửa được) → sinh prompt ảnh / video cho từng cảnh để copy hoặc đưa sang Canvas.</p>
   </div>
   <div id="studioBody"></div>
 </section>
@@ -888,24 +877,24 @@
   </div>
   <div class="page-body help">
     <ol class="steps">
-      <li><b>Chọn Provider AI</b> ở mục “AI tạo nội dung & hình ảnh” — Gemini / Grok Browser (đăng nhập 1 lần bằng nút Đăng nhập), Gemini API (nhập API key trong Cài đặt) hoặc Offline để thử.</li>
-      <li><b>Chọn Thể loại & Template.</b> Template <span class="badge html">HTML động</span> do app tự dựng hình; template <span class="badge ai">Video AI · Grok / Gemini</span> nhờ AI tạo video như quay thật.</li>
-      <li><b>Nhập nội dung</b> (với template HTML) hoặc <b>điền các biến</b> trong thẻ Video AI (với template AI). Có thể đính kèm ảnh sản phẩm, nhân vật, layout.</li>
-      <li><b>Bấm “Tạo video →”</b> và theo dõi ở tab Tiến trình. Video xong nằm trong <b>Thư viện video</b>.</li>
-      <li>Trong Thư viện: <b>Chi tiết</b> để xem từng cảnh, sửa HTML và <b>Render lại</b> (template HTML).</li>
+      <li><b>Mọi model chạy trên máy chủ</b> bằng tài khoản đã đăng nhập sẵn: <b>ChatGPT, Gemini, Grok</b> (trình duyệt) và <b>Claude</b>. Bạn chỉ cần mở web, giao việc và nhận kết quả. Model bị đăng xuất → báo Quản trị.</li>
+      <li><b>Tạo video:</b> chọn Thể loại &amp; Template, nhập nội dung (hoặc điền biến của template Video AI), đính kèm ảnh sản phẩm / nhân vật nếu có, bấm <b>“Tạo video →”</b>. Theo dõi ở tab Tiến trình; video xong nằm trong <b>Thư viện video</b>.</li>
+      <li><b>Tạo hình ảnh:</b> viết mô tả, đính kèm ảnh tham chiếu, chọn model (ChatGPT / Gemini / Grok). Ảnh xong nằm trong <b>Thư viện hình ảnh</b>.</li>
+      <li><b>Canvas:</b> nối các khối Ảnh → Video → Ghép / Hậu kỳ → Đăng bài thành một quy trình, chạy lại được cả bảng.</li>
+      <li><b>Trợ lý TVC:</b> nói ý tưởng + gửi ảnh người mẫu, ảnh sản phẩm — Claude làm video livestream bán hàng và trả draft CapCut.</li>
+      <li><b>File của bạn</b> được tải lên máy chủ khi chọn; kết quả tải về bằng nút ⬇ ở từng video / ảnh.</li>
     </ol>
-    <h3>Engine tạo video cho template Video AI</h3>
+    <h3>Model tạo video</h3>
     <table class="help-table">
-      <tr><th>Provider AI</th><th>Engine</th><th>Ghi chú</th></tr>
-      <tr><td>Grok Browser</td><td>Grok Imagine</td><td>6/10/15s, tối đa 10 ảnh tham chiếu</td></tr>
-      <tr><td>Gemini Browser</td><td>Veo hoặc Video thông thường</td><td>Veo cần gói Google AI Pro/Ultra — không có thì tự chuyển sang video thông thường</td></tr>
-      <tr><td>Gemini API</td><td>Veo (API key)</td><td>4/6/8s, tối đa 3 ảnh tham chiếu, tính phí theo giây</td></tr>
+      <tr><th>Model</th><th>Engine</th><th>Ghi chú</th></tr>
+      <tr><td>Grok</td><td>Grok Imagine</td><td>6 / 10 / 15 giây, có tiếng, tối đa 10 ảnh tham chiếu</td></tr>
+      <tr><td>Gemini</td><td>Veo hoặc video thông thường</td><td>Veo cần gói Google AI Pro / Ultra — không có thì tự chuyển sang video thông thường</td></tr>
     </table>
     <h3>Mẹo</h3>
     <ul>
-      <li>Bấm biểu tượng ⟨ trên menu để thu gọn thanh bên.</li>
+      <li>Nút ⏳ trên thanh trên: xem mọi tác vụ đang chạy / chờ và dừng từng tác vụ.</li>
       <li>Ctrl + Enter trong ô Nội dung để tạo video nhanh.</li>
-      <li>Thêm template mới: tạo thư mục trong <code>templates/</code> (xem README).</li>
+      <li>Model chọn 1 lần ở Cài đặt → Model AI (Quản trị), dùng chung cho mọi màn.</li>
     </ul>
   </div>
 </section>

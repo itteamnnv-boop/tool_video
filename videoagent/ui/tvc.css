@@ -206,8 +206,6 @@
 .tvcc-proj{min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:16px;background:var(--panel);overflow:hidden}
 .tvcc-phead{display:flex;align-items:center;gap:7px;padding:10px 12px 8px}
 .tvcc-phead select{flex:1;min-width:110px;width:auto}
-.tvcc-follow{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted);white-space:nowrap}
-.tvcc-follow input{width:auto}
 .tvcc-tabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid var(--line)}
 .tvcc-tabs button{flex:1;border:0;background:none;color:var(--muted);padding:8px 4px;font-size:12.5px;cursor:pointer;border-bottom:2px solid transparent;
   transition:color .15s,border-color .15s}

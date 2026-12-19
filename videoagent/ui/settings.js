@@ -12,7 +12,6 @@
     ['video', '🎬', 'Video & âm thanh', 'FPS, luồng song song, nhạc nền'],
     ['browser', '🌐', 'Trình duyệt', 'Cách điều khiển Chrome'],
     ['server', '🖥', 'Máy chủ', 'Chạy cho Giao diện Web: tự chạy, Claude, Remote Desktop'],
-    ['api', '🔑', 'Khoá API & model API', 'Anthropic, OpenAI, Gemini, HeyGen'],
     ['facebook', '📣', 'Facebook · Meta', 'Token, App ID / Secret, Fanpage', true],
     ['zalo', '💬', 'Zalo', 'Nhận yêu cầu quảng cáo'],
     ['ui', '🖥', 'Giao diện', 'Màn Loading'],
@@ -55,7 +54,9 @@
 
   function menuOn(item, menus) {
     const me = window.__VA_USER;  // 👥 giao diện web: màn ngoài quyền tài khoản luôn ẩn
-    if (me && !['folder', 'help'].includes(item.view) && !(me.views || []).includes(item.view)) return false;
+    // mục Canvas gồm cả bảng Grok Canvas → hiện khi tài khoản có 1 trong 2 quyền
+    const mine = item.view === 'canvas' ? ['canvas', 'fcanvas'] : [item.view];
+    if (me && !['folder', 'help'].includes(item.view) && !mine.some(v => (me.views || []).includes(v))) return false;
     if (LOCKED.includes(item.view)) return true;
     const v = (menus || {})[item.view];
     return v === undefined ? item.def : !!v;
@@ -109,7 +110,7 @@
   }
 
   /* ------------------------------------------------------------ 🧠 model chữ: Trình duyệt hay CLI (+ cài / đăng nhập ngay) */
-  const CLI_SITE_VI = { claude: 'Claude', chatgpt: 'ChatGPT / OpenAI', gemini: 'Gemini', grok: 'Grok' };
+  const CLI_SITE_VI = { claude: 'Claude' };
   let cliPoll = null;
   async function renderCliBox(refresh) {
     const box = $('#setCliBox');
@@ -120,7 +121,6 @@
     const busy = res.job && res.job.running;
     const keep = {};  // giữ lựa chọn chưa lưu khi vẽ lại
     box.querySelectorAll('[data-cli-mode]').forEach(el => { keep[el.dataset.cliMode] = el.value; });
-    const grokKey = $('#setGrokKey') ? $('#setGrokKey').value : '';
     box.innerHTML = `<div class="set-cli-node">${nd.npm ? `<small class="ok-text">✓ Node.js ${esc(nd.version || '')} · npm có sẵn</small>`
       : `<small class="warn-text">✗ Chưa có Node.js / npm — cần để cài Claude Code CLI</small>
          <button class="btn ghost sm" type="button" data-cli-act="node" data-cli-site="" ${busy ? 'disabled' : ''}>⬇ Cài Node.js${nd.winget ? '' : ' (mở trang tải)'}</button>`}</div>
@@ -139,15 +139,13 @@
         ${c.quota ? `<small class="warn-text set-cli-note" title="${esc(c.quota.msg || '')}">⏳ CLI hết lượt / hết credit đến ${esc(c.quota.until)} — việc chữ của hãng này đang tự chạy bằng trình duyệt
           <button class="btn ghost sm" type="button" data-cli-quota="${esc(c.site)}" title="Đã nạp thêm credit / đổi tài khoản → thử lại CLI ngay">↻ Thử lại CLI</button></small>` : ''}
         <small class="muted set-cli-note">${c.images ? 'Nhận được ảnh đính kèm' : 'Chưa nhận ảnh — lượt có ảnh chạy bằng trình duyệt'} · ${c.installed ? `Đăng nhập: ${esc(c.login)}` : `Lệnh cài: <code>${esc(c.install)}</code>`}</small>
-        ${c.site === 'grok' ? `<label class="field set-cli-key"><span>xAI API key cho Grok CLI ${res.grok_key ? '<small class="ok-text">(đã lưu)</small>' : ''}</span>
-          <input id="setGrokKey" type="password" autocomplete="off" placeholder="${res.grok_key ? '•••••••• (để trống = giữ nguyên)' : 'xai-…'}" value="${esc(grokKey)}"></label>` : ''}</div>`;
+</div>`;
       }).join('')}</div>
       <div class="row"><button class="btn ghost sm" type="button" data-cli-refresh>↻ Kiểm tra lại</button></div>
       <div class="set-cli-job ${res.job && res.job.log && res.job.log.length ? '' : 'hidden'}">
         <div class="row"><b data-cli-job-title></b><span class="cv-sp"></span><button class="btn ghost sm" type="button" data-cli-cancel ${busy ? '' : 'hidden'}>⏹ Huỷ</button></div>
         <pre data-cli-log></pre></div>`;
     box.querySelectorAll('[data-cli-mode]').forEach(el => { el.onchange = () => setDirty(true); });
-    if ($('#setGrokKey')) $('#setGrokKey').oninput = () => setDirty(true);
     box.querySelector('[data-cli-refresh]').onclick = () => renderCliBox(true);
     box.querySelectorAll('[data-cli-act]').forEach(b => {
       b.onclick = async () => {
@@ -177,16 +175,10 @@
     box.querySelectorAll('[data-cli-test]').forEach(b => {
       b.onclick = async () => {
         const name = CLI_SITE_VI[b.dataset.cliTest] || b.dataset.cliTest;
-        const isGrok = b.dataset.cliTest === 'grok';
-        const typedKey = isGrok && $('#setGrokKey') ? $('#setGrokKey').value.trim() : '';
-        if (isGrok && !typedKey && !res.grok_key) {  // chưa có key → không chạy CLI, chỉ nhắc nhập key
-          $('#setGrokKey') && $('#setGrokKey').focus();
-          return toast('Grok CLI cần xAI API key — nhập vào ô “xAI API key cho Grok CLI” bên dưới (lấy ở console.x.ai) rồi bấm Thử / Lưu', 'error');
-        }
-        if (!confirm(`Thử ${name} CLI: gửi 1 câu rất ngắn — tốn 1 lượt của ${name}${isGrok ? ' (tính tiền API xAI)' : ''}. Tiếp tục?`)) return;
+        if (!confirm(`Thử ${name} CLI: gửi 1 câu rất ngắn — tốn 1 lượt của ${name}. Tiếp tục?`)) return;
         const label = b.textContent;
         b.disabled = true; b.textContent = '⏳…';
-        const r = await api('llm_cli_test', b.dataset.cliTest, typedKey);
+        const r = await api('llm_cli_test', b.dataset.cliTest, '');
         b.disabled = false; b.textContent = label;
         if (!r || !r.ok) return toast((r && r.error) || 'CLI lỗi', 'error');
         toast(`✓ ${name} CLI trả lời “${r.reply}” sau ${r.secs}s`, 'ok');
@@ -332,18 +324,6 @@
           <p class="hint">Chrome thật giữ “vân tay” giống Chrome bạn dùng hằng ngày nên ít bị ChatGPT, Grok, Gemini… nghi là bot; gặp lỗi thì chuyển về Playwright.
             Giữ Chrome mở sẵn: lượt sau nhanh hơn, phiên đăng nhập luôn sẵn; rảnh 20 phút tự đóng, thoát app thì đóng hết (cổng gỡ lỗi chỉ trên 127.0.0.1).
             Ẩn cửa sổ: Chrome chạy ngoài màn hình, không hiện icon taskbar — cửa sổ đăng nhập luôn hiện.</p></details>`;
-      case 'api': return `
-        <p class="hint set-first">Mọi khoá API chỉ nhập tại đây — các màn hình khác chỉ hiện trạng thái. Khoá lưu trên máy này.</p>
-        <label class="field"><span>Anthropic API key — Claude (Chiến dịch, Content, Workflow)</span><input id="setAnthropicKey" type="password" value="${esc(s.anthropic_api_key || '')}" placeholder="sk-ant-…" autocomplete="off"></label>
-        <label class="field"><span>OpenAI API key — GPT Image + GPT viết bài</span><input id="setOpenAIKey" type="password" value="${esc(s.openai_api_key || '')}" placeholder="sk-…" autocomplete="off"></label>
-        <label class="field"><span>Gemini API key — Gemini / Veo / Nano Banana</span><input id="setKey" type="password" value="${esc(s.gemini_api_key)}" placeholder="AIza…" autocomplete="off"></label>
-        <label class="field"><span>HeyGen API key — khối 🧑‍💼 Video HeyGen (avatar đọc lời thoại)</span><input id="setHeyGenKey" type="password" value="${esc(s.heygen_api_key || '')}" placeholder="khoá ở app.heygen.com → Settings → API" autocomplete="off"></label>
-        <div class="grid2">
-          <label class="field"><span>Gemini model (API)</span><input id="setModel" value="${esc(s.gemini_model)}"></label>
-          <label class="field"><span>Veo model</span><input id="setVeoModel" value="${esc(s.veo_model || '')}" placeholder="veo-3.1-generate-preview"></label>
-          <label class="field"><span>OpenAI image model</span><input id="setOpenAIModel" value="${esc(s.openai_image_model || '')}" placeholder="gpt-image-1"></label>
-          <label class="field"><span>Gemini image model</span><input id="setGeminiImgModel" value="${esc(s.gemini_image_model || '')}" placeholder="gemini-2.5-flash-image"></label>
-        </div>`;
       case 'facebook': return `
         <div class="fb-user" id="setFbUser"></div>
         <div class="fb-perms" id="setFbPerms"></div>
@@ -492,9 +472,8 @@
 
   function render() {
     parkProfiles();
-    // 🔑 chỉ dùng model trình duyệt → khối Khoá API ẩn (vẫn nằm trong trang để Lưu đọc được ô; backend không ghi khoá)
-    // 🔑 đã bỏ API key: khối Khoá API luôn ẩn · 🖥 Máy chủ: chỉ trong cửa sổ app trên máy chủ (web gọi srvsetup_* bị chặn)
-    const hide = id => (id === 'api' || (id === 'server' && window.__VA_WEB) ? 'hidden' : '');
+    // 🖥 Máy chủ: chỉ trong cửa sổ app trên máy chủ (web gọi srvsetup_* bị chặn)
+    const hide = id => (id === 'server' && window.__VA_WEB ? 'hidden' : '');
     $('#setNav').innerHTML = BLOCKS.map(([id, icon, title, desc]) => `
       <button class="set-nav-item ${hide(id)}" type="button" data-set-go="${id}"><span class="set-nav-ic">${icon}</span>
         <span><b>${esc(title)}</b><small>${esc(desc)}</small></span></button>`).join('');
@@ -682,10 +661,6 @@
       toast('Phiên Cài đặt đã hết hạn — nhập mật khẩu rồi bấm Lưu lại', 'warn');
       return showGate(st, '', true);
     }
-    // khoá API dán dính khoảng trắng / chữ thừa → backend chỉ giữ phần sk-… / AIza… đầu tiên; báo để người dùng biết
-    const messy = [['#setOpenAIKey', 'OpenAI'], ['#setAnthropicKey', 'Anthropic'], ['#setKey', 'Gemini'], ['#setHeyGenKey', 'HeyGen']]
-      .filter(([id]) => $(id) && /\s/.test($(id).value.trim())).map(([, name]) => name);
-    if (messy.length) toast(`Khoá ${messy.join(', ')} có khoảng trắng / chữ thừa — đã tự lấy phần khoá đầu tiên. Kiểm tra lại nếu vẫn báo sai khoá.`, 'warn');
     const values = {
       cleanup_temp: $('#setCleanup').checked,
       splash_seconds: Number($('#setSplash').value),
@@ -694,16 +669,7 @@
       browser_keepalive: $('#setKeepAlive').checked,
       ...Object.fromEntries($$('[data-cli-mode]').map(el => [`llm_mode_${el.dataset.cliMode}`, el.value])),  // 🧠 Trình duyệt / CLI
       ...($('#setCliFallback') ? { llm_cli_fallback: $('#setCliFallback').checked } : {}),
-      ...($('#setGrokKey') && $('#setGrokKey').value.trim() ? { grok_cli_key: $('#setGrokKey').value.trim() } : {}),
       browser_channel: $('#setChannel').value,
-      gemini_model: $('#setModel').value.trim(),
-      veo_model: $('#setVeoModel').value.trim() || 'veo-3.1-generate-preview',
-      openai_api_key: $('#setOpenAIKey').value.trim(),
-      anthropic_api_key: $('#setAnthropicKey').value.trim(),
-      openai_image_model: $('#setOpenAIModel').value.trim() || 'gpt-image-1',
-      gemini_image_model: $('#setGeminiImgModel').value.trim() || 'gemini-2.5-flash-image',
-      gemini_api_key: $('#setKey').value.trim(),
-      ...($('#setHeyGenKey') ? { heygen_api_key: $('#setHeyGenKey').value.trim() } : {}),
       fps: parseInt($('#setFps').value, 10),
       max_parallel_video: parseInt($('#setParVideo').value, 10),
       max_parallel_image: parseInt($('#setParImage').value, 10),
@@ -715,19 +681,10 @@
       bgm_volume: Math.max(0, Math.min(1, parseFloat($('#setBgmVol').value) || 0)),
       music_dir: $('#setMusic').value,
       license_server: $('#setServer').value.trim(),
-      use_api_models: !!($('#setUseApi') && $('#setUseApi').checked),
       ...readModelSettings(),
     };
     const before = sharedModels();
-    const apiBefore = !!state.boot.settings.use_api_models;
     if (!takeSettings(await api('save_settings', values))) return;
-    if (!!state.boot.settings.use_api_models !== apiBefore) {  // đổi chế độ model → tải lại để mọi danh sách model cập nhật
-      toast(state.boot.settings.use_api_models ? 'Đã bật model qua API key — đang tải lại…' : 'Chỉ dùng model trình duyệt — đang tải lại…', 'ok');
-      setDirty(false);
-      setTimeout(() => location.reload(), 600);
-      return;
-    }
-    $('#geminiModel').value = values.gemini_model;
     const r = await api('license_refresh');
     renderLicense(r.license);
     renderHeader();

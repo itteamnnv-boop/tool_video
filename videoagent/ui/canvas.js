@@ -60,7 +60,7 @@ function createCanvasPage(CFG) {
     const stat = (label, value, main) => `<div class="cv-stat ${main ? 'main' : ''}"><small>${esc(label)}</small><b>${value}</b></div>`;
     const bs = C.boards;
     body().innerHTML = `<div class="cv-home">
-      <div class="cv-home-head"><div>${FLOWSCREEN ? `<small class="eyebrow">GROK CANVAS</small><h2>Grok Canvas</h2>
+      <div class="cv-home-head"><div>${kindTabs()}${FLOWSCREEN ? `<small class="eyebrow">CANVAS · MODEL ĐỊNH SẴN</small><h2>Grok Canvas</h2>
         <p class="muted">Như Canvas, model định sẵn: ${modelLine()} — đổi ở ⚙ Model.</p>`
         : `<small class="eyebrow">CANVAS</small><h2>Danh sách Canvas</h2>
         <p class="muted">Bảng sáng tạo kiểu Kling — tạo ảnh, video, viết content, đăng bài trên 1 bảng; chạy lại cả quy trình ngay tại đây.</p>`}</div>
@@ -4075,11 +4075,21 @@ function createCanvasPage(CFG) {
     document.body.appendChild(box);
   }
   document.addEventListener('click', e => {  // nút ⚙ Model (danh sách + thanh bảng) của màn này
+    const k = e.target.closest && e.target.closest('[data-cv-kind]');  // đổi loại bảng: Canvas ↔ Grok Canvas
+    if (k && body() && body().contains(k) && k.dataset.cvKind !== CFG.view) return window.navigate(k.dataset.cvKind);
     const b = FLOWSCREEN && e.target.closest && e.target.closest('[data-cv="models"]');
     if (b && body() && body().contains(b)) modelsDialog();
     const t = FLOWSCREEN && e.target.closest && e.target.closest('[data-tpl-lib]');  // 🎞 Thư viện mẫu video
     if (t && body() && body().contains(t)) templatesDialog(t.dataset.tplLib || '');
   });
+
+  /** 2 loại bảng trong cùng màn Canvas: tự chọn model từng khối / model định sẵn (bảng Grok Canvas cũ). */
+  function kindTabs() {
+    const kinds = window.canvasKinds ? window.canvasKinds() : ['canvas', 'fcanvas'];
+    if (kinds.length < 2) return '';
+    const tab = (v, label, tip) => `<button type="button" class="${CFG.view === v ? 'on' : ''}" data-cv-kind="${v}" title="${tip}">${label}</button>`;
+    return `<div class="cv-kind">${tab('canvas', 'Canvas', 'Mỗi khối tự chọn model')}${tab('fcanvas', 'Grok Canvas', 'Model định sẵn cho cả bảng — ▶ Chạy tạo tác vụ, có 🎞 Mẫu video')}</div>`;
+  }
 
   return { show, update, openBoard };
 }

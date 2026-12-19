@@ -598,7 +598,7 @@
         <label class="field fb-gap ${['auto', 'sale'].includes(kind) ? '' : 'hidden'}"><span>Kiểu video bán hàng mặc định</span><select id="cfVideoStyle">
           ${[['presenter', 'Người mẫu giới thiệu'], ['showcase', 'Sản phẩm nổi'], ['reel', 'Reel bán hàng']].map(([v, l]) => `<option value="${v}" ${v === (f.video_style || 'presenter') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${profileSel('cfVideoProfile', 'grok', f.video_profile, 'Profile Grok (video AI)')}
-        <p class="hint">Video bán hàng / kiến thức: kịch bản do Provider AI ở trang Tạo video viết, brand lấy theo tên Fanpage. Video AI: cần đăng nhập Grok. Trưởng phòng yêu cầu vẽ lại ảnh thì video tự làm lại.</p>
+        <p class="hint">Video bán hàng / kiến thức: kịch bản do Model AI ở trang Tạo video viết, brand lấy theo tên Fanpage. Video AI: cần đăng nhập Grok. Trưởng phòng yêu cầu vẽ lại ảnh thì video tự làm lại.</p>
       </div>
       <label class="check fb-gap"><input type="checkbox" id="cfSchedule" ${sched.on ? 'checked' : ''}> Hẹn giờ đăng (rải bài vào khung giờ vàng)</label>
       <div class="${sched.on ? '' : 'hidden'}"><label class="field"><span>Rải trong số ngày</span>

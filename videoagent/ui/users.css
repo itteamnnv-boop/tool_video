@@ -98,11 +98,8 @@
 .usr-screens.off .usr-matrix{opacity:.6}
 .usr-screens legend{padding:0 6px;font-weight:600;font-size:12.5px;display:flex;align-items:center;gap:10px}
 .usr-screens[hidden]{display:none}
-.usr-screens.off .usr-chk{opacity:.55}
 .usr-screens small{grid-column:1/-1}
 .usr-inline{display:inline-flex;align-items:center;gap:6px;font-weight:400;color:var(--muted);cursor:pointer}
-.usr-chk{display:flex;gap:8px;align-items:center;font-size:12.5px;cursor:pointer}
-.usr-chk:has(input:disabled){cursor:default}
 .usr-admin-note{padding:9px 12px;border-radius:10px;border:1px dashed #4f7a2a;color:var(--muted);font-size:12.5px}
 .usr-grid input:disabled{opacity:.5}
 /* 👥 nhóm */

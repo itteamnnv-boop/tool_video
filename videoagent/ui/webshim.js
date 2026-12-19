@@ -263,7 +263,13 @@
     rvButton(u);
     const allowed = new Set(u.views || []);
     // màn ngoài quyền: ẩn khỏi thanh bên / thanh trên (máy chủ vẫn chặn lệnh của màn đó)
-    document.querySelectorAll('.sb-item[data-view]').forEach(el => el.classList.toggle('hidden', !allowed.has(el.dataset.view)));
+    // chỉ ẩn thêm, không tự hiện mục đang ẩn mặc định (Chiến dịch, Template…) — bật / tắt theo Cài đặt → Chức năng
+    document.querySelectorAll('.sb-item[data-view]').forEach(el => {
+      if (el.dataset.defHidden === undefined) el.dataset.defHidden = el.classList.contains('hidden') ? '1' : '0';
+      const v = el.dataset.view;
+      if (!(allowed.has(v) || (v === 'canvas' && allowed.has('fcanvas')))) el.classList.add('hidden');
+    });
+    try { if (typeof state !== 'undefined' && state.boot && window.SettingsPage) window.SettingsPage.applyMenus(); } catch { /* app chưa khởi động xong */ }
     const who = document.getElementById('webWho');
     if (who) {
       who.textContent = `👤 ${u.name}`;

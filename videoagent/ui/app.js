@@ -171,13 +171,32 @@ function initSidebar() {
     requestAnimationFrame(fitFrame);
   };
   // menu trái + các mục chính trên thanh tiêu đề (Tạo video, Thư viện, Tạo ảnh, Profile, Cài đặt…) dùng chung navigate()
-  $$('.sb-item[data-view]').forEach(item => { item.onclick = () => (item.dataset.view === 'settings' ? openSettings() : navigate(item.dataset.view)); });
+  $$('.sb-item[data-view]').forEach(item => {
+    item.onclick = () => (item.dataset.view === 'settings' ? openSettings() : navigate(item.dataset.view === 'canvas' ? canvasView() : item.dataset.view));
+  });
   window.SettingsPage.init();
   window.SettingsPage.applyMenus();  // Cài đặt → Chức năng: ẩn các mục menu đã tắt
 }
 
+// Màn không có mục riêng trên thanh bên → thuộc mục nào (Grok Canvas nằm trong Canvas, Thiết kế workflow trong Workflow)
+const MENU_OF = { fcanvas: 'canvas', workflow: 'wf-list' };
+const CANVAS_KIND_KEY = 'va.canvas.kind';
+/** Mục Canvas mở loại bảng dùng gần nhất (Canvas / Grok Canvas) — trong quyền của tài khoản. */
+function canvasView() {
+  const me = window.__VA_USER;
+  const can = v => !me || (me.views || []).includes(v);
+  let last = 'canvas';
+  try { last = localStorage.getItem(CANVAS_KIND_KEY) === 'fcanvas' ? 'fcanvas' : 'canvas'; } catch { /* bỏ qua */ }
+  if (can(last)) return last;
+  return can('canvas') ? 'canvas' : 'fcanvas';
+}
+window.canvasKinds = () => { const me = window.__VA_USER; return ['canvas', 'fcanvas'].filter(v => !me || (me.views || []).includes(v)); };
+
 // 🔒 màn bị khoá (Cài đặt → Bảo mật → Khoá màn hình): biểu tượng khoá trên thanh bên + hỏi mật khẩu khi mở
-const screenLocked = view => ((state.boot && state.boot.settings && state.boot.settings.locked_screens) || []).includes(view);
+const screenLocked = view => {
+  const locked = (state.boot && state.boot.settings && state.boot.settings.locked_screens) || [];
+  return locked.includes(view) || (!!MENU_OF[view] && locked.includes(MENU_OF[view]));
+};
 window.applyScreenLocks = () => $$('.sb-item[data-view]').forEach(el => el.classList.toggle('sb-locked', screenLocked(el.dataset.view)));
 let screenPass = false;
 
@@ -192,7 +211,7 @@ function navigate(view) {
   if (view === 'profiles') return openSettings('profiles');  // Profile trình duyệt nằm trong Cài đặt (cần mật khẩu)
   if (view === 'facebook') return openSettings('facebook');  // 📣 Fanpage Facebook nằm trong Cài đặt → Facebook · Meta
   if (screenLocked(view) && !screenPass && window.requireAdmin) {
-    const el = $(`.sb-item[data-view="${view}"] .sb-label`);
+    const el = $(`.sb-item[data-view="${MENU_OF[view] || view}"] .sb-label`);
     window.requireAdmin(`mở màn “${el ? el.textContent.trim() : view}”`).then(ok => {
       if (!ok) return;
       screenPass = true;
@@ -203,9 +222,9 @@ function navigate(view) {
   const previous = state.view;
   state.view = view;
   if (view === 'create' && previous === 'library') switchTab('progress');
-  // trang Thiết kế workflow không còn mục riêng trên thanh bên → sáng mục Workflow (cũ)
-  $$('.sb-item[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === view
-    || (view === 'workflow' && item.dataset.view === 'wf-list')));
+  // Thiết kế workflow / Grok Canvas không có mục riêng trên thanh bên → sáng mục Workflow / Canvas
+  $$('.sb-item[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === (MENU_OF[view] || view)));
+  if (view === 'canvas' || view === 'fcanvas') { try { localStorage.setItem(CANVAS_KIND_KEY, view); } catch { /* bỏ qua */ } }
   const workspace = view === 'create' || view === 'library';
   $('#workspace').classList.toggle('hidden', !workspace);
   $('#workspace').classList.toggle('library', view === 'library');
@@ -1373,7 +1392,8 @@ function restoreForm() {
   const f = state.form;
   $('#topic').value = f.topic;
   $('#provider').value = f.provider;
-  if (!$('#provider').value) $('#provider').value = 'grok_browser';  // model đã bỏ (Dola, Muse…) → Grok
+  // lựa chọn đã bỏ: Gemini API → Gemini trình duyệt; Dola, Muse… → Grok
+  if (!$('#provider').value) $('#provider').value = f.provider === 'gemini_api' ? 'gemini_browser' : 'grok_browser';
   $('#showBrowser').checked = !!f.show_browser;
   $('#aspect').value = f.aspect;
   $('#preset').value = f.preset;
@@ -1395,7 +1415,6 @@ function restoreForm() {
   $('#geminiMode').value = f.gemini_mode || 'veo';
   $('#aiDuration').value = f.ai_duration || '15s';
   $('#aiResolution').value = f.ai_resolution || '720p';
-  $('#geminiModel').value = s.gemini_model || '';
   updateLabels();
   updateProviderUI();
   updateEstimate();
@@ -1628,7 +1647,7 @@ function updateAiUI() {
   renderAiPrompt();
 }
 
-// Engine tạo video = Provider AI đang chọn (grok_browser / gemini_browser / gemini_api)
+// Engine tạo video = Model AI đang chọn (grok_browser / gemini_browser)
 function aiEngine() {
   const t = currentAiTemplate();  // template cố định engine (video_engine) → bỏ qua Provider đang chọn
   if (t && t.video_engine && state.boot.video_engines[t.video_engine]) return t.video_engine;
@@ -1646,11 +1665,11 @@ function renderAiEngine(t) {
   const line = $('#aiEngine');
   line.classList.toggle('bad', !spec);
   line.innerHTML = !spec
-    ? '<b>Chưa có engine tạo video</b><small>Đổi Provider AI sang Grok Browser hoặc Gemini Browser.</small>'
+    ? '<b>Chưa có engine tạo video</b><small>Đổi Model AI sang Grok hoặc Gemini.</small>'
     : appRender
       ? '<b>Gemini · video thông thường</b><small>Gemini viết kịch bản theo prompt template; app tự dựng hình, giọng đọc, nhạc, phụ đề. Thời lượng & tỉ lệ theo mục Khung hình & thời lượng. Ảnh sản phẩm (nếu chọn) được đưa vào video.</small>'
       : (t.image_steps || []).length
-        ? `<b>Template ${t.image_steps.length + 1} bước</b><small>Mỗi bước dùng engine cố định bên dưới (không phụ thuộc Provider AI). Chọn profile để dùng đúng tài khoản đã đăng nhập.</small>`
+        ? `<b>Template ${t.image_steps.length + 1} bước</b><small>Mỗi bước dùng engine cố định bên dưới (không phụ thuộc Model AI). Chọn profile để dùng đúng tài khoản đã đăng nhập.</small>`
         : `Engine: <b>${esc(spec.name)}</b><small>${esc(spec.note)}</small>`;
   renderStepProfiles(t);
   $('#geminiModeBox').classList.toggle('hidden', !(spec && spec.regular_mode));
@@ -1818,7 +1837,6 @@ function updateProviderUI() {
   if (isBrowser) {
     $('#browserLabel').textContent = { grok_browser: 'Grok Browser', claude_browser: 'Claude Browser' }[p] || 'Gemini Browser';
   }
-  $('#modelBox').classList.toggle('hidden', p !== 'gemini_api');
 }
 
 function updateEstimate() {
@@ -2662,14 +2680,13 @@ async function onCreate() {
     if (!(wbValues(wbTemplate).text || '').trim()) { toast('Hãy dán phụ đề SRT / kịch bản hoặc mở file .srt', 'warn'); return; }
     form.wb = { ...wbValues(wbTemplate) };
   } else if (aiTemplate) {
-    if (!aiEngine()) { toast('Template video AI cần Provider AI: Grok Browser hoặc Gemini Browser', 'warn'); return; }
+    if (!aiEngine()) { toast('Template video AI cần Model AI: Grok hoặc Gemini', 'warn'); return; }
     const missing = aiTemplate.variables.filter(v => v.required !== false && !(form.variables[v.key] || '').trim());
     if (missing.length) { toast(`Hãy điền: ${missing.map(v => v.label).join(', ')}`, 'warn'); return; }
   } else {
     if (!form.topic.trim()) { toast('Hãy nhập nội dung video', 'warn'); $('#topic').focus(); return; }
     if (form.genre === PRODUCT_GENRE && !(form.product_files || []).length) { toast('Hãy chọn ít nhất 1 ảnh/video sản phẩm', 'warn'); return; }
   }
-  if (form.provider === 'gemini_api' && !state.boot.settings.gemini_api_key) { toast('Chưa có Gemini API key — nhập ở Cài đặt → Khoá API', 'warn'); openSettings('api'); return; }
   const res = await api('start_job', form);
   if (!res.ok) return toast(res.error, 'error');
   if (state.view !== 'create') navigate('create');
@@ -2690,7 +2707,6 @@ function toast(message, level = '') {
 
 function bindEvents() {
   $$('.config-scroll input, .config-scroll select, .config-scroll textarea').forEach(el => {
-    if (el.id === 'geminiModel') return;
     if (el.id === 'aiDuration' || el.id === 'aiResolution') {  // chỉ đổi mong muốn khi người dùng tự chọn
       el.addEventListener('change', () => {
         state.form[el.id === 'aiDuration' ? 'ai_duration' : 'ai_resolution'] = el.value;
@@ -2700,7 +2716,6 @@ function bindEvents() {
     }
     el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', onFormChange);
   });
-  $('#geminiModel').addEventListener('change', e => api('save_settings', { gemini_model: e.target.value.trim() }));
   $('#topic').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) onCreate(); });
 
   $('#genrePicker').onclick = openGenreModal;

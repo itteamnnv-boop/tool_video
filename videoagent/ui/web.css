@@ -2,6 +2,21 @@
 
 /* thứ chỉ có nghĩa trong cửa sổ app: nút cửa sổ, viền kéo giãn, khởi động lại hẳn */
 .va-web #winCtrl, .va-web #winGrips, .va-web #restartMenuBtn { display: none !important; }
+/* chỉ có nghĩa trên máy chủ: thư mục lưu video, mở thư mục, license + người dùng license (Web đã có tên tài khoản + Đăng xuất) */
+.va-web #outDirChip, .va-web #licenseChip, .va-web #userChip { display: none !important; }
+/* thanh trên: không co chồng lên nhau — thiếu chỗ thì ẩn nhãn chữ (giữ nhãn mục đang mở) */
+.va-web .topbar > * { flex-shrink: 0; }
+.va-web .top-drag { flex: 1 1 0; min-width: 0; }
+@media (max-width: 1500px) {
+  .va-web .topnav .top-item:not(.active) .sb-label { display: none; }
+  .va-web .topnav .top-item { padding: 0 7px; }
+}
+@media (max-width: 1180px) {
+  .va-web .web-who { max-width: 110px; }
+  .va-web .topnav .top-item .sb-label { display: none !important; }
+  .va-web .top-sep { display: none; }
+  .va-web .top-brand span { display: none; }
+}
 .va-web .pywebview-drag-region { -webkit-app-region: none; }
 
 .web-menu-btn { display: none; width: 34px; height: 34px; border-radius: 9px; font-size: 18px; line-height: 1; color: var(--text); flex: none; }

@@ -115,11 +115,6 @@ input.st-switch:checked::after{left:23px;background:#111}
 .st-layout{grid-template-columns:270px minmax(0,1fr)}
 .st-item{flex-direction:row;align-items:center;gap:8px;padding:6px;cursor:pointer;transition:border-color .15s,background .15s}
 .st-item:hover{border-color:#4b5a3a}
-.st-item-thumb{flex:none;width:42px;height:58px;border-radius:6px;overflow:hidden;background:#0d110e;display:grid;place-items:center;font-size:16.5px}
-.st-item-thumb img{width:100%;height:100%;object-fit:cover}
-.st-item-text{display:flex;flex-direction:column;gap:2px;min-width:0}
-.st-item-text b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.st-item-text small{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px}
 .st-dot{width:7px;height:7px;border-radius:50%;flex:none;background:#56625a}
 .st-dot.done{background:var(--teal)}.st-dot.ready{background:var(--lime)}.st-dot.error{background:#c0504d}
 .st-dot.running{background:var(--lime);box-shadow:0 0 0 3px #d4f06a33;animation:stpulse 1.2s infinite}
@@ -207,7 +202,6 @@ input.st-switch:checked::after{left:23px;background:#111}
 .st-line select{width:150px;flex:none}
 .st-line input[data-line="text"]{flex:1;min-width:0}
 .st-line input[data-line="tone"]{width:110px;flex:none}
-.st-to-lines{align-self:flex-start}
 
 /* video tham khảo */
 .st-refvid{display:flex;flex-direction:column;gap:8px;padding:10px 11px;border:1px solid var(--line2);border-radius:10px}
@@ -390,13 +384,7 @@ input.st-switch:checked::after{left:23px;background:#111}
 .st-stepcard{display:flex;flex-direction:column;gap:7px;margin-top:9px;padding:11px 12px;border:1px solid #3f5428;border-radius:11px;background:rgba(212,240,106,.04)}
 .st-stepcard textarea{width:100%}
 /* ⓪ duyệt ảnh tổng hợp */
-.st-master-body{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
-.st-master-img{flex:none;padding:0;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:#0d110e;cursor:zoom-in}
-.st-master-img img{display:block;max-width:260px;max-height:340px;object-fit:contain}
-.st-master-side{flex:1;min-width:220px;display:flex;flex-direction:column;gap:10px}
-.st-master-side .st-step-act{justify-content:flex-start;flex-wrap:wrap}
 .st-step-act{justify-content:flex-end;gap:8px}
-.st-brief-more summary{cursor:pointer;font-size:12px;color:var(--muted)}
 .st-runmode{display:flex;flex-direction:column;gap:7px;margin-top:11px}
 .st-runmode>span{font-size:12px;color:var(--muted)}
 .st-runmode .st-flow{margin-left:0;align-self:flex-start}
