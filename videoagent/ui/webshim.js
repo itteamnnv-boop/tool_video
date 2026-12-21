@@ -267,7 +267,7 @@
     document.querySelectorAll('.sb-item[data-view]').forEach(el => {
       if (el.dataset.defHidden === undefined) el.dataset.defHidden = el.classList.contains('hidden') ? '1' : '0';
       const v = el.dataset.view;
-      if (!(allowed.has(v) || (v === 'canvas' && allowed.has('fcanvas')))) el.classList.add('hidden');
+      if (!allowed.has(v)) el.classList.add('hidden');
     });
     try { if (typeof state !== 'undefined' && state.boot && window.SettingsPage) window.SettingsPage.applyMenus(); } catch { /* app chưa khởi động xong */ }
     const who = document.getElementById('webWho');

@@ -54,8 +54,7 @@
 
   function menuOn(item, menus) {
     const me = window.__VA_USER;  // 👥 giao diện web: màn ngoài quyền tài khoản luôn ẩn
-    // mục Canvas gồm cả bảng Grok Canvas → hiện khi tài khoản có 1 trong 2 quyền
-    const mine = item.view === 'canvas' ? ['canvas', 'fcanvas'] : [item.view];
+    const mine = [item.view];
     if (me && !['folder', 'help'].includes(item.view) && !mine.some(v => (me.views || []).includes(v))) return false;
     if (LOCKED.includes(item.view)) return true;
     const v = (menus || {})[item.view];

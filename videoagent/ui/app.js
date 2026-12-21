@@ -172,24 +172,14 @@ function initSidebar() {
   };
   // menu trái + các mục chính trên thanh tiêu đề (Tạo video, Thư viện, Tạo ảnh, Profile, Cài đặt…) dùng chung navigate()
   $$('.sb-item[data-view]').forEach(item => {
-    item.onclick = () => (item.dataset.view === 'settings' ? openSettings() : navigate(item.dataset.view === 'canvas' ? canvasView() : item.dataset.view));
+    item.onclick = () => (item.dataset.view === 'settings' ? openSettings() : navigate(item.dataset.view));
   });
   window.SettingsPage.init();
   window.SettingsPage.applyMenus();  // Cài đặt → Chức năng: ẩn các mục menu đã tắt
 }
 
-// Màn không có mục riêng trên thanh bên → thuộc mục nào (Grok Canvas nằm trong Canvas, Thiết kế workflow trong Workflow)
-const MENU_OF = { fcanvas: 'canvas', workflow: 'wf-list' };
-const CANVAS_KIND_KEY = 'va.canvas.kind';
-/** Mục Canvas mở loại bảng dùng gần nhất (Canvas / Grok Canvas) — trong quyền của tài khoản. */
-function canvasView() {
-  const me = window.__VA_USER;
-  const can = v => !me || (me.views || []).includes(v);
-  let last = 'canvas';
-  try { last = localStorage.getItem(CANVAS_KIND_KEY) === 'fcanvas' ? 'fcanvas' : 'canvas'; } catch { /* bỏ qua */ }
-  if (can(last)) return last;
-  return can('canvas') ? 'canvas' : 'fcanvas';
-}
+// Màn không có mục riêng trên thanh bên → thuộc mục nào (Thiết kế workflow nằm trong Workflow)
+const MENU_OF = { workflow: 'wf-list' };
 window.canvasKinds = () => { const me = window.__VA_USER; return ['canvas', 'fcanvas'].filter(v => !me || (me.views || []).includes(v)); };
 
 // 🔒 màn bị khoá (Cài đặt → Bảo mật → Khoá màn hình): biểu tượng khoá trên thanh bên + hỏi mật khẩu khi mở
@@ -222,9 +212,8 @@ function navigate(view) {
   const previous = state.view;
   state.view = view;
   if (view === 'create' && previous === 'library') switchTab('progress');
-  // Thiết kế workflow / Grok Canvas không có mục riêng trên thanh bên → sáng mục Workflow / Canvas
+  // Thiết kế workflow không có mục riêng trên thanh bên → sáng mục Workflow
   $$('.sb-item[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === (MENU_OF[view] || view)));
-  if (view === 'canvas' || view === 'fcanvas') { try { localStorage.setItem(CANVAS_KIND_KEY, view); } catch { /* bỏ qua */ } }
   const workspace = view === 'create' || view === 'library';
   $('#workspace').classList.toggle('hidden', !workspace);
   $('#workspace').classList.toggle('library', view === 'library');

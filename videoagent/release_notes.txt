@@ -1,5 +1,2 @@
-﻿- Thanh bên gọn hơn: Canvas và Grok Canvas gộp thành một mục Canvas (2 tab trong màn, bảng Grok Canvas cũ vẫn mở được); Workflow còn một mục.
-- Nhóm QUẢN TRỊ mới: Người dùng, Cài đặt công cụ, Kết nối MCP — chỉ quản trị viên thấy.
-- Giao diện Web: thanh trên không còn chồng nút ở màn hình hẹp; Chiến dịch và Template ẩn mặc định (bật lại ở Cài đặt → Chức năng).
-- Cài đặt → Model AI: bỏ các ô API key và khoá xAI, chỉ còn Claude CLI. Màn Tạo video bỏ lựa chọn Gemini API.
-- Viết lại trang Hướng dẫn cho 4 model và cách dùng qua Web; dọn mã giao diện không còn dùng.
+﻿- Khôi phục mục Grok Canvas trên thanh bên (ngay dưới Canvas) — bản 1.0.37 đã gộp vào Canvas làm mất mục này.
+- Trong màn Canvas vẫn có 2 tab Canvas / Grok Canvas để chuyển nhanh.
