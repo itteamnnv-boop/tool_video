@@ -1839,7 +1839,11 @@ def _fb_post(ctx, cfg, caption_in: str, media_values: list, schedule: bool) -> d
     page_id = str(cfg.get("page_id") or "")
     pages = fb.state().get("pages", [])
     page = next((p for p in pages if p["id"] == page_id), None)
-    later = not page_id and (cfg.get("confirm", True) or cfg.get("review") == "posts")
+    from .. import post_review
+
+    # 📝 Fanpage cần Quản trị duyệt → luôn lưu Chờ duyệt (khoá cả “Tự đăng không cần duyệt” và duyệt giữa luồng)
+    review = cfg.get("review") == "posts" or (post_review.review_all() and (not page_id or post_review.required(page_id)))
+    later = not page_id and (cfg.get("confirm", True) or review)
     if not page and later:  # 📣 chưa chọn Fanpage → chọn lúc duyệt (Canvas) / ở Quản lý bài đăng (chờ duyệt)
         page = {"id": "", "name": "", "connected": True}
     if not page:
@@ -1898,7 +1902,7 @@ def _fb_post(ctx, cfg, caption_in: str, media_values: list, schedule: bool) -> d
     when = datetime.fromtimestamp(scheduled_at or queue_at).strftime("%H:%M %d/%m/%Y") if (scheduled_at or queue_at) else ""
     schedule = bool(scheduled_at or queue_at)
     files = videos[:1] or (images[:1] if kind == "story" else images)
-    if cfg.get("review") == "posts":  # 📥 Canvas: lưu vào Quản lý bài đăng CHỜ DUYỆT — không đăng gì, không dừng chờ
+    if review:  # 📥 lưu vào Quản lý bài đăng CHỜ DUYỆT — không đăng gì, không dừng chờ (Quản trị duyệt mới lên Facebook)
         from ..posts import PostStore
 
         mode = "app" if app_queue else "at" if scheduled_at else "now"
@@ -1916,7 +1920,7 @@ def _fb_post(ctx, cfg, caption_in: str, media_values: list, schedule: bool) -> d
                 notify(post)
             except Exception:  # thông báo lỗi không làm hỏng bài đã lưu
                 pass
-        ctx.log(f"📥 Đã lưu vào Quản lý bài đăng — chờ duyệt (Fanpage “{page['name']}”"
+        ctx.log(f"📥 Đã lưu vào Quản lý bài đăng — chờ Quản trị duyệt (Fanpage “{page['name'] or 'chọn khi duyệt'}”"
                 + (f", {'lên lịch' if app_queue else 'hẹn giờ'} {when}" if when else "") + ")", "ok")
         return result
     if cfg.get("confirm", True):

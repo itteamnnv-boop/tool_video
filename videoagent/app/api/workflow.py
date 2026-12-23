@@ -148,7 +148,9 @@ class WorkflowApi:
                          "active": a.get("active")} for a in self._ads.accounts()]
         except Exception as exc:  # chưa có quyền ads_read / chưa kết nối — block Tạo quảng cáo sẽ báo
             error = str(exc)
-        return _ok(pages=pages, accounts=accounts, accounts_error=error)
+        from .. import post_review
+
+        return _ok(pages=pages, accounts=accounts, accounts_error=error, review=post_review.config())
 
     def wf_cancel(self, wf_id: str) -> dict:
         return _ok(cancelled=self._workflows.cancel(wf_id))

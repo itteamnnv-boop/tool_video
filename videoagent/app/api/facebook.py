@@ -34,9 +34,20 @@ class FacebookApi:
 
     def fb_post(self, page_id: str, message: str, file_path: str = "") -> dict:
         from ..facebook import FacebookError
+        from ..post_review import ReviewRequired
 
         try:
             res = self._facebook.post(page_id, message, file_path)
+        except ReviewRequired:  # 📝 chưa duyệt → lưu Chờ duyệt trong Quản lý bài đăng, Quản trị duyệt mới lên Facebook
+            page = next((p.get("name", "") for p in self._facebook.state().get("pages", []) if p["id"] == page_id), "")
+            try:
+                pend = self._posts.pending_new(source="quick", source_name=page, kind="text" if not file_path else "feed",
+                                               caption=message, files=[file_path] if file_path else [], page_id=page_id,
+                                               page=page, when="now")
+            except Exception as exc:  # noqa: BLE001
+                return _fail(exc)
+            self._emit("posts_changed", {})
+            return _ok(pending=True, post={"page": page, "id": pend["id"], "url": ""})
         except (FacebookError, OSError) as exc:
             return _fail(exc)
         try:  # lưu vào Quản lý bài đăng để sửa / đăng lại; lỗi lưu không ảnh hưởng bài đã đăng
@@ -91,8 +102,10 @@ class FacebookApi:
             return _fail(exc)
 
     def post_list(self) -> dict:
+        from .. import post_review
+
         return _ok(posts=self._posts.list(), types=[{"value": k, "label": v} for k, v in POST_TYPES.items()],
-                   schedulable=list(SCHEDULABLE))
+                   schedulable=list(SCHEDULABLE), review={**post_review.config(), "approver": post_review.approver()})
 
     def post_save(self, data: dict) -> dict:
         """Tạo / sửa bài (nháp hoặc bài đã đăng — sửa rồi đăng lại)."""
@@ -120,3 +133,71 @@ class FacebookApi:
     def post_publish_now(self, pid: str, confirmed: bool = False) -> dict:
         """Đăng ngay bài đang lên lịch / lỡ lịch lên các Fanpage của lịch (người dùng bấm xác nhận)."""
         return self._post_call("result", self._posts.publish_now, pid, confirmed is True)
+
+    # ------------------------------------------------------------------ 📝 Quản trị duyệt bài đăng (mọi không gian)
+    def _review_guard(self):
+        from .. import post_review
+
+        if not post_review.approver():
+            return _fail("Chỉ Quản trị duyệt được bài đăng")
+        return None
+
+    def admin_post_pending(self) -> dict:
+        """Bài Chờ duyệt của Máy chủ + mọi tài khoản (mới nhất trước) + cấu hình duyệt + danh sách Fanpage."""
+        from .. import post_review, users
+
+        bad = self._review_guard()
+        if bad:
+            return bad
+        rows = []
+        for sp in users.all_spaces():
+            with users.as_space(sp):
+                rows += [{**p, "space": sp} for p in self._posts.list() if p.get("status") == "pending"]
+        rows.sort(key=lambda p: (p.get("review") or {}).get("requested_at") or p.get("updated_at") or "", reverse=True)
+        pages = [{"id": p["id"], "name": p["name"], "connected": bool(p.get("connected"))}
+                 for p in self._facebook.state().get("pages", [])]
+        return _ok(posts=rows, review=post_review.config(), pages=pages, schedulable=list(SCHEDULABLE))
+
+    def admin_post_approve(self, space: str, pid: str, page_ids: list | None = None, when: str = "",
+                           at: int | None = None) -> dict:
+        """Duyệt bài Chờ duyệt: đăng ngay / hẹn giờ Facebook / lên lịch app tự đăng — dưới tên Quản trị đang duyệt."""
+        from .. import audit, post_review, users
+
+        bad = self._review_guard()
+        if bad:
+            return bad
+        by = audit.who_label()
+        with users.as_space(str(space or "")), post_review.approved_as(by, "approve"):
+            res = self._post_call("result", self._posts.approve, str(pid), page_ids or None, str(when or ""),
+                                  int(at) if at else None)
+        self._emit("posts_changed", {})
+        return res
+
+    def admin_post_reject(self, space: str, pid: str) -> dict:
+        from .. import audit, users
+
+        bad = self._review_guard()
+        if bad:
+            return bad
+        by = audit.who_label()
+        with users.as_space(str(space or "")):
+            res = self._post_call("post", self._posts.reject, str(pid), by)
+        self._emit("posts_changed", {})
+        return res
+
+    def admin_review_config(self, review_all: bool | None = None, off: list | None = None) -> dict:
+        """Bật / tắt “Mọi Fanpage phải duyệt” + danh sách page miễn duyệt (page thử nghiệm)."""
+        from .. import post_review
+        from ..config import settings
+
+        bad = self._review_guard()
+        if bad:
+            return bad
+        values = {}
+        if review_all is not None:
+            values["post_review_all"] = bool(review_all)
+        if off is not None:
+            values["post_review_off"] = sorted({str(x) for x in off if x})[:500]
+        if values:
+            settings.update(values)
+        return _ok(review=post_review.config())

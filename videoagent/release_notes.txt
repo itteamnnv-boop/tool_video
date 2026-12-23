@@ -1,7 +1,5 @@
-﻿- 💰 Duyệt chi quảng cáo (chặn ở phần lõi): bật quảng cáo, chạy ngay / theo lịch, tăng ngân sách → tạo TẠM DỪNG + gửi yêu cầu; chỉ Quản trị duyệt mới bật trên Meta.
-- Trần ngân sách 1.000.000đ/ngày (Quản trị đổi được); vượt trần bị từ chối. Công tắc "Chỉ tạo tạm dừng — khoá chi".
-- 📜 Nhật ký thao tác ghi ra tệp theo tài khoản web (đăng bài, quảng cáo, tốn lượt, xoá, quản trị, đăng nhập, lệnh bị từ chối); có kiểm chống sửa, xuất CSV.
-- Màn mới "Duyệt chi & Nhật ký" trong nhóm Quản trị.
-- 🔌 MCP: nút Thêm vào Codex, chế độ Toàn quyền cho Claude / Codex (đăng bài, quảng cáo, xoá vẫn hỏi duyệt), app_methods / app_call; hộp duyệt ghi tên nơi gọi, chỉ Quản trị thấy.
-- Che khoá / mã trong URL ở nhật ký app (videoagent.log).
-- Tăng tốc Giao diện Web: nén gzip, đệm tệp giao diện theo phiên bản, gọi API gọn hơn.
+﻿- 🔒 Mã hoá khoá / mã lưu trên máy chủ bằng Windows DPAPI: App Secret + token Facebook (người dùng, page, thành viên), mã MCP, ngrok, giấy phép, khoá MCP ngoài, phiên Zalo, khoá API cũ. Dữ liệu cũ tự chuyển ở lần mở đầu (giữ bản sao đã mã hoá 7 ngày). Chép dữ liệu sang máy / tài khoản Windows khác → phải cấp lại mã.
+- 📝 Duyệt bài đăng Fanpage (chặn ở phần lõi): mặc định mọi Fanpage phải Quản trị duyệt. Người dùng thường, Claude / Codex (MCP), Workflow / Canvas, Chiến dịch → bài vào "Chờ duyệt"; Quản trị đăng thẳng được.
+- Màn "Duyệt & Nhật ký" có tab mới "Duyệt bài đăng": xem bài chờ duyệt của mọi tài khoản, Duyệt & đăng (đổi Fanpage / giờ được) hoặc Từ chối; công tắc "Mọi Fanpage phải duyệt" + page miễn duyệt (thử nghiệm).
+- Canvas: khoá "Tự đăng không cần duyệt" khi bật duyệt bài. Bài lên lịch ghi người duyệt; sửa nội dung bài đã duyệt → quay lại Chờ duyệt; lịch cũ chưa duyệt không tự đăng.
+- Nhật ký ghi mỗi lần bài lên Facebook kèm người duyệt.

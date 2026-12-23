@@ -27,7 +27,7 @@
   async function load() {
     const res = await api('post_list');
     if (!res.ok) return toast(res.error, 'error');
-    P.posts = res.posts; P.types = res.types; P.schedulable = res.schedulable;
+    P.posts = res.posts; P.types = res.types; P.schedulable = res.schedulable; P.review = res.review || {};
     const badge = $('#sbPostCount');
     const pending = P.posts.filter(p => p.status === 'pending').length;
     if (badge) {  // có bài chờ duyệt → huy hiệu đổi màu, hiện số bài chờ duyệt
@@ -98,9 +98,11 @@
         ${p.reviewed && !p.reviewed.ok ? `<small class="muted">✕ Đã từ chối · ${esc(p.reviewed.by || '')} · ${esc(p.reviewed.at || '')}</small>` : ''}
         ${p.auto && !p.auto.ok && p.auto.error ? `<small class="warn-text ps-autoerr" title="${esc(p.auto.error)}">⚠ ${esc(p.auto.how)}: ${esc(p.auto.error)}</small>` : ''}
         <div class="ps-actions">${p.status === 'pending' ? `
-          <button class="btn primary sm" data-act="publish" type="button" title="Xem lại rồi xác nhận đăng / lên lịch">✓ Duyệt &amp; đăng…</button>
+          ${needsReview(P.review.approver ? [] : (p.review || {}).page_ids, true)
+            ? '<button class="btn ghost sm" data-act="publish" type="button" title="Đổi Fanpage / thời điểm của yêu cầu duyệt">✎ Fanpage &amp; giờ…</button>'
+            : '<button class="btn primary sm" data-act="publish" type="button" title="Xem lại rồi xác nhận đăng / lên lịch">✓ Duyệt &amp; đăng…</button>'}
           <button class="btn ghost sm" data-act="edit" type="button">✎ Sửa</button>
-          <button class="btn ghost sm" data-act="reject" type="button" title="Không đăng — bài vẫn giữ trong danh sách">✕ Từ chối</button>` : p.schedule ? `
+          <button class="btn ghost sm" data-act="reject" type="button" title="Không đăng — bài vẫn giữ trong danh sách">${P.review.approver ? '✕ Từ chối' : '✕ Rút lại'}</button>` : p.schedule ? `
           <button class="btn primary sm" data-act="now" type="button" title="Đăng ngay lên ${esc((p.schedule.pages || []).join(', '))}, không chờ tới giờ">➤ Đăng ngay</button>
           <button class="btn ghost sm" data-act="publish" type="button" title="Đổi giờ / Fanpage">⏱ Đổi lịch</button>
           <button class="btn ghost sm" data-act="edit" type="button">✎ Sửa</button>
@@ -109,6 +111,15 @@
           <button class="btn ghost sm" data-act="edit" type="button">✎ Sửa</button>`}
         </div>
       </div></div>`;
+  }
+
+  // 📝 Quản trị bật duyệt bài: người không phải Quản trị đăng lên page cần duyệt → bài thành “Chờ duyệt”
+  function needsReview(pageIds, anyPage) {
+    const r = P.review || {};
+    if (r.approver || !r.all) return false;
+    const ids = (pageIds || []).map(String);
+    if (!ids.length) return !!anyPage;
+    return ids.some(id => !(r.off || []).includes(id));
   }
 
   function bind() {
@@ -267,9 +278,10 @@
             <span class="muted" id="psAtLeft">${st.at && !isNaN(new Date(st.at)) ? left(new Date(st.at).getTime() / 1000) : ''}</span></div>` : ''}
           ${st.when === 'app' ? '<small class="muted">Mở app trễ hơn giờ hẹn quá 15 phút thì bài KHÔNG tự đăng — chuyển “Lỡ lịch” để bạn quyết định.</small>' : ''}</div>
         ${post.posted_count ? `<div class="field"><span>Đã đăng trước đó</span><div class="ps-history">${historyHtml(post)}</div></div>` : ''}
-        <label class="check ps-confirm"><input type="checkbox" id="psConfirm"> <span>Tôi xác nhận ${st.when === 'now' ? 'đăng' : st.when === 'app' ? 'lên lịch đăng' : 'hẹn giờ'} bài này lên <b>${n}</b> Fanpage</span></label>
+        ${needsReview([...st.pages]) ? '<div class="ps-sched ps-review"><b>📥 Cần Quản trị duyệt</b><small>Bấm nút dưới để gửi duyệt — bài lên Facebook (đúng Fanpage + thời điểm đã chọn) sau khi Quản trị duyệt.</small></div>' : ''}
+        <label class="check ps-confirm"><input type="checkbox" id="psConfirm"> <span>Tôi xác nhận ${needsReview([...st.pages]) ? 'gửi duyệt' : st.when === 'now' ? 'đăng' : st.when === 'app' ? 'lên lịch đăng' : 'hẹn giờ'} bài này lên <b>${n}</b> Fanpage</span></label>
         <div class="modal-foot ps-foot"><button class="btn ghost" data-close type="button">Huỷ</button>
-          <button class="btn primary" data-go type="button" ${n ? '' : 'disabled'}>${st.when === 'at' ? '🗓 Hẹn giờ trên Facebook' : st.when === 'app' ? (sch ? '⏰ Lưu lịch mới' : '⏰ Lên lịch') : '➤ Đăng ngay'}</button></div>`;
+          <button class="btn primary" data-go type="button" ${n ? '' : 'disabled'}>${needsReview([...st.pages]) ? '📤 Gửi Quản trị duyệt' : st.when === 'at' ? '🗓 Hẹn giờ trên Facebook' : st.when === 'app' ? (sch ? '⏰ Lưu lịch mới' : '⏰ Lên lịch') : '➤ Đăng ngay'}</button></div>`;
     };
     openModal(rv ? 'DUYỆT BÀI' : post.posted_count ? 'ĐĂNG LẠI' : 'ĐĂNG BÀI', post.title, '<div id="psPublish" class="ps-publish"></div>', true);
     draw();
@@ -297,13 +309,16 @@
         t.disabled = true;
         const res = await api('post_schedule', post.id, [...st.pages], at, true);
         if (!res.ok) { draw(); return toast(res.error, 'error'); }
-        closeModal(); P.filter = 'queued';
+        closeModal();
+        if (res.post.status === 'pending') { P.filter = 'pending'; await load(); render(); return toast('📥 Đã gửi Quản trị duyệt lịch đăng', 'warn'); }
+        P.filter = 'queued';
         await load(); render();
         return toast(`Đã lên lịch đăng lúc ${res.post.schedule.when} lên ${st.pages.size} Fanpage`, 'ok');
       }
       t.disabled = true; t.textContent = 'Đang đăng…';
       const res = await api('post_publish', post.id, [...st.pages], true, at);
       if (!res.ok) { draw(); return toast(res.error, 'error'); }
+      if (res.result.pending) { closeModal(); P.filter = 'pending'; await load(); render(); return toast('📥 Đã gửi Quản trị duyệt — bài lên Facebook sau khi được duyệt', 'warn'); }
       const ok = res.result.results.filter(r => !r.error).length;
       const bad = res.result.results.filter(r => r.error);
       closeModal();

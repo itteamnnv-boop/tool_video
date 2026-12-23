@@ -1,22 +1,36 @@
 // Cầu nối Zalo (zca-js — thư viện KHÔNG chính thức, đăng nhập bằng tài khoản cá nhân) cho VideoAgent.
 // CHỈ ĐỌC: đăng nhập (QR hoặc thông tin đã lưu), liệt kê nhóm, nghe tin nhắn nhóm. KHÔNG gửi tin / không thao tác gì.
 // Giao tiếp: mỗi dòng stdout là 1 sự kiện JSON; stdin nhận lệnh JSON ({"cmd": "groups"} | {"cmd": "stop"}).
-// Chạy: node zalo_bridge.mjs <đường dẫn credentials.json>   (file được tạo sau khi quét QR, chỉ nằm trên máy)
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+// Chạy: node zalo_bridge.mjs — dòng stdin ĐẦU TIÊN là {"cmd":"creds","data":<phiên đã lưu | null>}.
+// 🔒 Phiên đăng nhập KHÔNG ghi ra đĩa ở đây: quét QR xong → gửi {"type":"creds"} cho app; app tự mã hoá (Windows DPAPI).
 import { createInterface } from "node:readline";
 import { Zalo, ThreadType, LoginQRCallbackEventType } from "zca-js";
 
-const credsPath = process.argv[2];
 const out = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 const fail = (stage, err) => out({ type: "error", stage, message: String((err && err.message) || err).slice(0, 500) });
 
 let api = null;
+let gotCreds;
+const savedCreds = new Promise((resolve) => { gotCreds = resolve; });
+let firstLine = true;
+
+createInterface({ input: process.stdin }).on("line", async (line) => {
+  let cmd = {};
+  try { cmd = JSON.parse(line); } catch { cmd = {}; }
+  if (firstLine) {
+    firstLine = false;
+    gotCreds(cmd.cmd === "creds" ? (cmd.data || null) : null);
+    if (cmd.cmd === "creds") return;
+  }
+  if (cmd.cmd === "stop") { try { api && api.listener.stop(); } catch { /* bỏ qua */ } process.exit(0); }
+  if (cmd.cmd === "groups" && api) await sendGroups();
+});
 
 async function login() {
   const zalo = new Zalo({ selfListen: false, checkUpdate: false, logging: false });
-  if (credsPath && existsSync(credsPath)) {
+  const creds = await savedCreds;
+  if (creds) {
     try {
-      const creds = JSON.parse(readFileSync(credsPath, "utf8"));
       out({ type: "status", status: "connecting", message: "Đang đăng nhập bằng phiên đã lưu…" });
       return await zalo.login(creds);
     } catch (err) {
@@ -41,7 +55,7 @@ async function login() {
         event.actions.retry();
         break;
       case LoginQRCallbackEventType.GotLoginInfo:
-        if (credsPath) writeFileSync(credsPath, JSON.stringify(event.data), { encoding: "utf8", mode: 0o600 });
+        out({ type: "creds", data: event.data });
         break;
     }
   });
@@ -99,13 +113,6 @@ async function main() {
           ts: Number(m.data.ts) || Date.now(), text: text.slice(0, 8000) });
   });
   api.listener.start({ retryOnClose: true });
-
-  createInterface({ input: process.stdin }).on("line", async (line) => {
-    let cmd = {};
-    try { cmd = JSON.parse(line); } catch { return; }
-    if (cmd.cmd === "groups") await sendGroups();
-    if (cmd.cmd === "stop") { try { api.listener.stop(); } catch { /* bỏ qua */ } process.exit(0); }
-  });
 }
 
 main();

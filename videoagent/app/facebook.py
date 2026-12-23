@@ -13,9 +13,30 @@ from pathlib import Path
 
 import requests
 
+from . import secret_store
 from .paths import DATA_DIR
 
 FB_FILE = DATA_DIR / "facebook.json"
+SECRET_KEYS = {"app_secret", "user_token", "access_token", "token"}
+
+
+def _guarded(kind: str):
+    """📝 Duyệt bài Fanpage ở phần lõi (app/post_review.py) — import muộn tránh vòng import."""
+    def deco(fn):
+        import functools
+
+        @functools.wraps(fn)
+        def wrap(self, *args, **kwargs):
+            from . import post_review
+
+            return post_review.guarded(kind)(fn)(self, *args, **kwargs)
+        return wrap
+    return deco
+
+
+def _is_secret(path: tuple) -> bool:
+    """🔒 Khoá nào trong facebook.json được mã hoá DPAPI: App Secret, token người dùng / page / thành viên."""
+    return path[-1] in SECRET_KEYS or (len(path) > 1 and path[-2] == "tokens")
 EXPLORER_URL = "https://developers.facebook.com/tools/explorer/"
 REQUIRED_PERMISSIONS = ("pages_show_list", "pages_read_engagement", "pages_manage_posts")
 DEFAULT_VERSION = "v21.0"
@@ -115,7 +136,11 @@ class FacebookManager:
                       "user": None, "user_token": "", "token_expires_at": None, "pages": []}
         if FB_FILE.exists():
             try:
-                self._data.update(json.loads(FB_FILE.read_text("utf-8")))
+                raw = json.loads(FB_FILE.read_text("utf-8"))
+                self._data.update(secret_store.unseal_tree(raw)[0])
+                if secret_store.has_plain(raw, _is_secret):  # dữ liệu cũ còn chữ thường → chuyển sang mã hoá ngay
+                    secret_store.backup_once(FB_FILE)
+                    self._save()
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -123,7 +148,8 @@ class FacebookManager:
     def _save(self) -> None:
         with self._lock:
             tmp = FB_FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), "utf-8")
+            sealed = secret_store.seal_tree(self._data, _is_secret)
+            tmp.write_text(json.dumps(sealed, ensure_ascii=False, indent=2), "utf-8")
             tmp.replace(FB_FILE)
 
     def state(self) -> dict:
@@ -394,6 +420,7 @@ class FacebookManager:
                 return info.get("post_id") or "", (f"https://www.facebook.com{link}" if link.startswith("/") else link)
         return "", ""
 
+    @_guarded("album")
     def post_album(self, page_id: str, message: str, files: list, scheduled_at: int | None = None) -> dict:
         """Đăng nhiều ảnh trong một bài: tải từng ảnh ở chế độ chưa đăng (published=false) rồi gắn vào /feed.
         scheduled_at (Unix time) → hẹn giờ đăng."""
@@ -467,6 +494,7 @@ class FacebookManager:
                 "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(path.stat().st_size)})
         return video_id
 
+    @_guarded("reel")
     def post_reel(self, page_id: str, message: str, file_path: str, scheduled_at: int | None = None) -> dict:
         """Đăng video dạng Reels (nên là video dọc 9:16, 3–90 giây). scheduled_at → hẹn giờ."""
         page, token = self._page_token(page_id)
@@ -483,6 +511,7 @@ class FacebookManager:
         return {"id": post_id or video_id, "video_id": video_id, "page": page["name"], "scheduled": bool(scheduled_at),
                 "url": link or f"https://www.facebook.com/reel/{video_id}"}
 
+    @_guarded("story")
     def post_story(self, page_id: str, file_path: str) -> dict:
         """Đăng Story (ảnh hoặc video, hiện 24 giờ). Facebook không cho hẹn giờ Story và Story không có caption."""
         page, token = self._page_token(page_id)
@@ -506,6 +535,7 @@ class FacebookManager:
                 "url": f"https://www.facebook.com/stories/{page_id}" if post_id else ""}
 
     # ------------------------------------------------------------------ Chia sẻ link / Bài ẩn (dark post)
+    @_guarded("link")
     def post_link(self, page_id: str, message: str, link: str, scheduled_at: int | None = None) -> dict:
         """Chia sẻ link — Facebook tự lấy ảnh / tiêu đề xem trước từ trang. scheduled_at → hẹn giờ đăng."""
         page, token = self._page_token(page_id)
@@ -518,6 +548,7 @@ class FacebookManager:
         return {"id": post_id, "page": page["name"], "scheduled": bool(scheduled_at),
                 "url": f"https://www.facebook.com/{post_id}" if post_id else ""}
 
+    @_guarded("dark")
     def post_dark(self, page_id: str, message: str, link: str = "", images: list | None = None, video: str = "") -> dict:
         """Bài ẩn (dark post): KHÔNG hiện trên Fanpage / bảng tin người theo dõi — chỉ dùng làm bài cho quảng cáo.
         Nội dung: chữ, link, ảnh (album) hoặc 1 video (ưu tiên video > ảnh > link)."""
@@ -555,6 +586,7 @@ class FacebookManager:
         return {"id": post_id, "page": page["name"], "scheduled": False, "dark": True,
                 "url": f"https://www.facebook.com/{post_id}" if post_id else ""}
 
+    @_guarded("post")
     def post(self, page_id: str, message: str, file_path: str = "", scheduled_at: int | None = None) -> dict:
         """Đăng bài lên page đã kết nối: chữ, ảnh (/photos) hoặc video (/videos). scheduled_at → hẹn giờ đăng."""
         schedule = self._schedule(scheduled_at)

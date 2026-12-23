@@ -192,7 +192,7 @@ def request(kind: str, targets: list, label: str, account_id: str = "", amount=N
 def pending_result(req: dict, **extra) -> dict:
     """Kết quả trả về nơi gọi khi lệnh tiêu tiền đã chuyển thành yêu cầu duyệt chi."""
     return {**extra, "pending_spend": req["id"], "status": "PENDING_APPROVAL",
-            "message": f"Đã gửi yêu cầu duyệt chi ({req['label']}) — chờ Quản trị duyệt ở mục “Duyệt chi & Nhật ký”"}
+            "message": f"Đã gửi yêu cầu duyệt chi ({req['label']}) — chờ Quản trị duyệt ở mục “Duyệt & Nhật ký”"}
 
 
 def decide(rid: str, ok: bool, note: str = "") -> dict:

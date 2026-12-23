@@ -791,7 +791,8 @@ function openFbPost(page) {
     btn.textContent = `Đăng lên ${page.name}`;
     if (!res.ok) return toast(res.error, 'error');
     closeModal();
-    toast(`Đã đăng lên ${res.post.page} — đã lưu ở Quản lý bài đăng`, 'ok');
+    toast(res.pending ? `📥 Đã gửi Quản trị duyệt — bài lên ${res.post.page} sau khi được duyệt (xem ở Quản lý bài đăng)`
+      : `Đã đăng lên ${res.post.page} — đã lưu ở Quản lý bài đăng`, res.pending ? 'warn' : 'ok');
     if (window.PostsPage) window.PostsPage.reload();
   };
 }
@@ -2106,7 +2107,7 @@ const OfferForm = (() => {
 /* ------------------------------------------------------------------ backend events */
 window.__onBackend = ({ event, data }) => {
   if (event.startsWith('mcp_server_')) return window.McpServerUI && window.McpServerUI.update(event, data);  // 🔌
-  if (event === 'ad_spend_changed') return window.AuditUI && window.AuditUI.update(event, data);  // 💰 duyệt chi
+  if (event === 'ad_spend_changed' || event === 'post_review_changed') return window.AuditUI && window.AuditUI.update(event, data);  // 💰📝 duyệt chi / duyệt bài
   if (event === 'web_access_changed') {  // 🌐 (+ 🌍 ngrok phụ thuộc Giao diện Web)
     if (window.NgrokUI) window.NgrokUI.update();
     return window.WebAccessUI && window.WebAccessUI.update(event, data);

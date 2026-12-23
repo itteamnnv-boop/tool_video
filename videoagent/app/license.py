@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 
 import requests
 
+from . import secret_store
 from .paths import DATA_DIR
 
 log = logging.getLogger(__name__)
@@ -78,7 +79,10 @@ class LicenseManager:
         self._state = {"active": False, "user": None, "expires_at": None, "days_left": None, "message": "Chưa đăng nhập"}
         if LICENSE_FILE.exists():
             try:
-                self._token = json.loads(LICENSE_FILE.read_text("utf-8")).get("token", "")
+                raw = json.loads(LICENSE_FILE.read_text("utf-8")).get("token", "")
+                self._token = secret_store.unseal(raw)
+                if raw and not secret_store.is_sealed(raw) and secret_store.available():  # 🔒 tệp cũ → mã hoá ngay
+                    LICENSE_FILE.write_text(json.dumps({"token": secret_store.seal(raw)}), "utf-8")
             except (OSError, json.JSONDecodeError):
                 pass
 
@@ -123,7 +127,7 @@ class LicenseManager:
                 continue
             if resp.status_code == 200 and resp.json().get("token"):
                 self._token = resp.json()["token"]
-                LICENSE_FILE.write_text(json.dumps({"token": self._token}), "utf-8")
+                LICENSE_FILE.write_text(json.dumps({"token": secret_store.seal(self._token)}), "utf-8")
                 return self.verify()
         raise LicenseError("Hết thời gian chờ đăng nhập ITNNV")
 

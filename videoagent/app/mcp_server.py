@@ -29,6 +29,7 @@ import time
 import uuid
 from datetime import datetime
 
+from . import secret_store
 from .paths import DATA_DIR
 
 STORE = DATA_DIR / "mcp_server"
@@ -54,7 +55,7 @@ BLOCK_RE = re.compile(r"password|passwd|token|secret|cookie|api_?key|credential|
 DESTRUCTIVE_RE = re.compile(r"(^|_)(delete|remove|clear|reset|purge|wipe|drop|trash)(_|$)")
 # save_settings qua MCP: bỏ các khoá này (khoá bí mật, cổng MCP / web, người dùng, khoá màn…)
 SETTINGS_DENY = re.compile(r"^(mcp_|web_|ngrok_|users?_|license|admin|server_mode|srv_|locked_screens$|menus$"
-                           r"|ads_daily_cap$|ads_spend_lock$)")
+                           r"|ads_daily_cap$|ads_spend_lock$|post_review_all$|post_review_off$)")
 CODEX_NAME = "videoagent"
 
 
@@ -188,18 +189,17 @@ class AppMcpServer:
         return [x for x in (g if isinstance(g, list) else list(GROUPS)) if x in GROUPS]
 
     def _token(self, reset: bool = False) -> str:
+        """🔒 Mã bí mật lưu ở token.txt dạng mã hoá DPAPI (tệp cũ chữ thường → chuyển ngay). Claude Code / Codex vẫn
+        giữ bản chữ thường trong cấu hình của chính họ (~/.claude.json, ~/.codex/config.toml) — họ cần nó để gửi kèm."""
         f = STORE / "token.txt"
         if not reset and f.is_file():
-            tok = f.read_text("utf-8").strip()
+            tok, plain = secret_store.read_text(f)
             if len(tok) >= 32:
+                if plain:
+                    secret_store.write_text(f, tok)
                 return tok
-        STORE.mkdir(parents=True, exist_ok=True)
         tok = secrets.token_urlsafe(32)
-        f.write_text(tok, "utf-8")
-        try:
-            os.chmod(f, 0o600)
-        except OSError:
-            pass
+        secret_store.write_text(f, tok)
         return tok
 
     def reset_token(self) -> dict:
@@ -903,7 +903,8 @@ TOOL_DOCS = [
     ("canvas_run_node", "spend", "Chạy 1 khối trên bảng Canvas (tạo ảnh / video…). Cần người dùng duyệt."),
     ("workflow_run", "spend", "Chạy 1 workflow. Cần người dùng duyệt."),
     ("tvc_send", "spend", "Gửi yêu cầu cho Trợ lý TVC trong app (Claude Code chạy skill TVC). Cần người dùng duyệt."),
-    ("post_publish", "publish", "ĐĂNG 1 bài (id từ posts_list) lên các Fanpage (page_ids từ app_status). Luôn cần người dùng duyệt."),
+    ("post_publish", "publish", "ĐĂNG 1 bài (id từ posts_list) lên các Fanpage (page_ids từ app_status). Luôn cần người dùng duyệt; "
+                     "Fanpage bật duyệt bài → bài vào Chờ duyệt (pending), Quản trị duyệt trong app mới lên Facebook."),
     ("ad_plan_create_paused", "publish", "Tạo chiến dịch TẠM DỪNG trên Facebook từ 1 kế hoạch đang chờ duyệt. Luôn cần người dùng duyệt."),
     ("app_methods", "read", "Liệt kê MỌI lệnh API của app gọi được qua app_call (tên, tham số, nhóm quyền). query lọc theo tên."),
     ("app_call", "draft", "Gọi 1 lệnh API bất kỳ của app. Quyền theo nhóm của lệnh (xem app_methods)."),

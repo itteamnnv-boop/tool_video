@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .mcp_client import McpError, McpSession
+from . import secret_store
 from .paths import DATA_DIR
 from .util import read_json, write_json
 
@@ -52,12 +53,33 @@ def _load() -> list[dict]:
         data = read_json(_servers_file()) if _servers_file().is_file() else []
     except (OSError, ValueError):
         data = []
-    return [s for s in data if isinstance(s, dict) and s.get("id")] if isinstance(data, list) else []
+    servers = [s for s in data if isinstance(s, dict) and s.get("id")] if isinstance(data, list) else []
+    plain = any(_seal_server(s) != s for s in servers) and secret_store.available()
+    servers = secret_store.unseal_tree(servers)[0]
+    if plain:  # 🔒 tệp cũ còn khoá / mật khẩu chữ thường → chuyển sang mã hoá DPAPI ngay
+        secret_store.backup_once(_servers_file())
+        _save(servers)
+    return servers
+
+
+def _seal_server(s: dict) -> dict:
+    """🔒 Bản sao để GHI ĐĨA: giá trị env / header, URL hay tham số lệnh có khoá (…?key=…, user:pass@…) → mã hoá DPAPI."""
+    def secret(v) -> bool:
+        return isinstance(v, str) and bool(v) and _mask_arg(v) != v
+    out = dict(s)
+    for k in ("env", "headers"):
+        if isinstance(s.get(k), dict):
+            out[k] = {n: secret_store.seal(v) for n, v in s[k].items()}
+    if secret(s.get("url")):
+        out["url"] = secret_store.seal(s["url"])
+    if isinstance(s.get("args"), list):
+        out["args"] = [secret_store.seal(a) if secret(a) else a for a in s["args"]]
+    return out
 
 
 def _save(servers: list[dict]) -> None:
     STORE.mkdir(parents=True, exist_ok=True)
-    write_json(_servers_file(), servers)
+    write_json(_servers_file(), [_seal_server(s) for s in servers])
 
 
 def _get(servers: list[dict], sid: str) -> dict:

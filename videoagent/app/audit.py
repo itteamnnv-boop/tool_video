@@ -197,7 +197,7 @@ def _kind_ok(r: dict, kind: str) -> bool:
     if kind == "ads":
         return a.startswith(("ads_", "adreq_", "adbot_", "ad_spend", "meta_", "admin_spend"))
     if kind == "publish":
-        return a in users.PUBLISH or a.startswith(("post_", "fb_post", "page_post"))
+        return a in users.PUBLISH or a.startswith(("post_", "fb_post", "fb_page_post", "page_post", "admin_post"))
     if kind == "spend":
         return a in users.SPEND
     if kind == "admin":

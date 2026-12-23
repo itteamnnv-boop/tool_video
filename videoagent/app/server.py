@@ -125,9 +125,15 @@ class Handler(BaseHTTPRequestHandler):
             # Quản lý bài đăng: chỉ phục vụ ảnh / video của bài (không bao giờ trả posts.json)
             if Path(path).suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".mp4", ".mov", ".webm", ".m4v"):
                 return self.send_error(404)
+            from . import users
             from .posts import MEDIA_DIR
 
             base, rel = MEDIA_DIR, path[len("/post-media/"):]
+            sp = parse_qs(parts.query).get("sp", [None])[0]  # 📝 Quản trị xem ảnh / video bài Chờ duyệt của người khác
+            u = users.current()
+            if sp is not None and (u is None or users.perms(u)["admin"]) and sp in users.all_spaces():
+                with users.as_space(sp):
+                    base = Path(str(MEDIA_DIR))
         elif path.startswith("/tvc/"):
             # 🎬 Trợ lý TVC: ảnh / clip / preview của dự án trong thư mục gốc TVC (không trả *.json, *.md…)
             from .tvc_assistant import MEDIA_EXT

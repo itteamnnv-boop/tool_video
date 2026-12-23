@@ -77,6 +77,11 @@ class CoreApi:
 
         offers.configure(settings, self._emit)
         self._images = ImageRunner(settings, self._license, self._emit)
+        from .. import secret_store
+        from ..paths import DATA_DIR
+
+        for folder in (DATA_DIR, DATA_DIR / "mcp", DATA_DIR / "zalo"):  # 🔒 bản sao trước khi mã hoá: giữ 7 ngày
+            secret_store.prune_backups(folder)
         from ..facebook import FacebookManager
         self._facebook = FacebookManager()
         from ..facebook_ads import AdsManager
@@ -84,6 +89,9 @@ class CoreApi:
         from .. import ad_spend
 
         ad_spend.bind(self._ads, self._emit)  # 💰 Quản trị duyệt chi → app gửi lệnh bật / đổi ngân sách
+        from .. import post_review
+
+        post_review.bind(lambda: self._emit_all("post_review_changed", {}))  # 📝 số bài chờ duyệt cho Quản trị
         self._posts = PostStore(self._facebook)  # Quản lý bài đăng (lưu + đăng lại)
         # bài lên lịch (app tự đăng) — đăng đúng giờ khi app đang mở; xử lý xong báo giao diện tải lại danh sách
         self._post_scheduler = PostScheduler(self._posts, on_change=lambda: self._emit("posts_changed", {})).start()
@@ -270,6 +278,20 @@ class CoreApi:
         except Exception:
             w.resize(int(width), int(height))
             w.move(int(x), int(y))
+
+    def _emit_all(self, event: str, data) -> None:
+        """Sự kiện hệ thống gửi MỌI cửa sổ / trình duyệt (không thuộc không gian nào) — chỉ dùng cho dữ liệu không riêng tư."""
+        web = getattr(self, "_web_obj", None)
+        if web is not None:
+            try:
+                web.broadcast(event, data, None)
+            except Exception:  # noqa: BLE001
+                log.debug("web broadcast %s thất bại", event, exc_info=True)
+        if self._window is not None:
+            try:
+                self._window.evaluate_js(f"window.__onBackend && window.__onBackend({json.dumps({'event': event, 'data': data})})")
+            except Exception:  # noqa: BLE001
+                log.debug("emit %s thất bại", event, exc_info=True)
 
     def _emit(self, event: str, data) -> None:
         from .. import users

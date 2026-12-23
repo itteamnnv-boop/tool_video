@@ -19,6 +19,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+from . import secret_store
 from .paths import DATA_DIR
 
 log = logging.getLogger("app.ngrok")
@@ -75,10 +76,18 @@ class NgrokTunnel:
 
     # ---- token (không bao giờ trả ra ngoài)
     def _token(self) -> str:
+        """🔒 token.txt lưu dạng mã hoá DPAPI — tệp cũ chữ thường được chuyển ngay ở lần đọc đầu."""
+        f = STORE / "token.txt"
         try:
-            return (STORE / "token.txt").read_text("utf-8-sig").strip()
+            tok, plain = secret_store.read_text(f)
         except OSError:
             return ""
+        if plain:
+            try:
+                secret_store.write_text(f, tok)
+            except OSError:
+                pass
+        return tok
 
     def has_token(self) -> bool:
         return bool(self._token())
@@ -87,8 +96,7 @@ class NgrokTunnel:
         token = str(token or "").strip()
         if not TOKEN_RE.match(token):
             raise NgrokError("Authtoken không đúng dạng — chép nguyên dòng ở dashboard ngrok → Your Authtoken")
-        STORE.mkdir(parents=True, exist_ok=True)
-        (STORE / "token.txt").write_text(token, "utf-8")
+        secret_store.write_text(STORE / "token.txt", token)
         self._event("Đã lưu authtoken")
 
     def clear_token(self) -> None:

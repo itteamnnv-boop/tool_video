@@ -16,7 +16,6 @@ Quy tắc bắt buộc (YEU-CAU-WEBSITE.md §2.4):
  9. Không xoá/ghi đè chiến dịch cũ: chạy lại từ chặng X tạo phiên bản mới; sửa file thì cất bản cũ vào _cu/.
 11. Chặng lỗi → tự chạy lại 1 lần (bỏ qua phần đã xong dựa vào tiến độ đã lưu).
 """
-import getpass
 import json
 import re
 import shutil
@@ -29,6 +28,7 @@ from ..llm.image_engines import ENGINES as IMAGE_ENGINES
 from ..pipeline import Cancelled
 from ..pipeline.assets import STYLE_TEMPLATES
 from ..pipeline.tasks import TaskPool
+from ..post_review import ReviewRequired
 from . import store, tools
 from .ai import RoleAI, extract_file, extract_json
 from .media import (EXTRA_IMAGES, IMAGE_KEYS, POST_TYPES, TIME_FORMAT, VIDEO_KIND_CHOICES, VIDEO_KINDS, MediaStages,
@@ -272,7 +272,9 @@ class CampaignRunner:
         if (data.get("waiting") or {}).get("kind") != "publish" and data["stages"].get("7c", {}).get("status") != "error":
             raise CampaignError("Chiến dịch chưa ở bước chờ đồng ý đăng (cần kế hoạch đăng đã kiểm duyệt ở chặng 7b)")
         plan = {str(p.get("stt")): p for p in data.get("plan") or []}
-        who = f"{getpass.getuser()} (ứng dụng trên máy này)"
+        from .. import audit
+
+        who = audit.who_label()
         approved_at = store.now()
         data["publish_consent"] = {"by": who, "at": approved_at, "items": items}  # ghi lại ai đồng ý, lúc nào
         data["stages"]["7c"] = {"status": "running", "started": approved_at}
@@ -288,10 +290,12 @@ class CampaignRunner:
         data = store.load(cdir)
         data["posts"] = (data.get("posts") or []) + results
         ok = [r for r in results if r.get("id")]
+        waiting = [r for r in results if r.get("pending")]  # 📝 chưa duyệt → nằm ở Chờ duyệt, Quản trị duyệt mới đăng
         lines = ["# Đã đăng", "", f"Người đồng ý: {who} · lúc {approved_at}", ""]
         lines += [f"- STT {r.get('stt')} · {POST_TYPES.get(r.get('loai'), '')} · {r.get('page') or r.get('page_id')}: "
                   + (f"HẸN GIỜ {r['scheduled']} · {r.get('url')}" if r.get("scheduled") else r.get("url") or "")
-                  if r.get("id") else f"- STT {r.get('stt')}: LỖI — {r.get('error')}" for r in results]
+                  if r.get("id") else f"- STT {r.get('stt')}: CHỜ QUẢN TRỊ DUYỆT (Quản lý bài đăng)" if r.get("pending")
+                  else f"- STT {r.get('stt')}: LỖI — {r.get('error')}" for r in results]
         if ok:
             ads = self._boost(cdir, data, results)
             if ads:
@@ -300,12 +304,13 @@ class CampaignRunner:
                 lines += [f"- {a.get('page') or a.get('page_id')}: " + (f"chiến dịch {a.get('campaign_id')} · quảng cáo "
                           f"{a.get('ad_id')}" if a.get("ad_id") else f"LỖI — {a.get('error')}") for a in ads]
         store.write_file(cdir, "08-dang-bai/da-dang.md", "\n".join(lines) + "\n")
-        data["stages"]["7c"] = {"status": "done" if ok else "error", "ended": store.now(),
-                                "error": "" if ok else "Không đăng được bài nào"}
-        data["waiting"] = None if ok else {"kind": "publish", "message": "Đăng lỗi — sửa rồi bấm Thử lại",
-                                           "payload": data.get("plan"), "stage": "7c"}
-        data["status"] = "posted" if ok else "waiting"
-        if ok:
+        sent = ok or waiting
+        data["stages"]["7c"] = {"status": "done" if sent else "error", "ended": store.now(),
+                                "error": "" if sent else "Không đăng được bài nào"}
+        data["waiting"] = None if sent else {"kind": "publish", "message": "Đăng lỗi — sửa rồi bấm Thử lại",
+                                             "payload": data.get("plan"), "stage": "7c"}
+        data["status"] = "posted" if sent else "waiting"
+        if sent:
             data["stages"]["8"] = {"status": "done", "ended": store.now()}
         store.save(cdir, data)
         self._report(cdir, data)
@@ -345,6 +350,17 @@ class CampaignRunner:
                 pass
             self._log(cdir, f"{'Đã hẹn giờ ' + entry['scheduled'] if when else 'Đã đăng'} STT {post.get('stt')} "
                             f"({POST_TYPES[kind]}) lên {entry['page']}: {entry['url']}", "ok")
+        except ReviewRequired:  # 📝 chưa được duyệt → lưu Chờ duyệt (Quản trị duyệt mới lên Facebook)
+            try:
+                from ..posts import PostStore
+
+                pend = PostStore(self.facebook).pending_new(
+                    source="campaign", source_name=f"Chiến dịch · {data['name']}", kind="feed", caption=caption,
+                    files=files, page_id=page_id, page="", when="at" if stamp else "now", at=stamp, by=who)
+                entry.update(pending=True, post_id=pend["id"])
+                self._log(cdir, f"STT {post.get('stt')}: chờ Quản trị duyệt (Quản lý bài đăng)", "warn")
+            except Exception as exc:  # noqa: BLE001
+                entry["error"] = f"Cần Quản trị duyệt nhưng không lưu được bài chờ duyệt: {exc}"
         except Exception as exc:  # lỗi từng bài: ghi lại lý do, đăng tiếp bài khác
             entry["error"] = str(exc)
             self._log(cdir, f"Đăng STT {post.get('stt')} lỗi: {exc}", "error")

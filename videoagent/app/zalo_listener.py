@@ -21,6 +21,7 @@ import time
 import uuid
 from datetime import datetime
 
+from . import secret_store
 from .paths import ASSETS_DIR, DATA_DIR
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,29 @@ AUTO_MODES = {"off": "Chỉ gom tin (tự xem / gửi Claude)", "rules": "Tự p
 
 class ZaloError(RuntimeError):
     pass
+
+
+def _read_creds() -> dict | None:
+    """🔒 Phiên Zalo đã lưu (credentials.json = 1 chuỗi mã hoá DPAPI). Tệp cũ dạng JSON chữ thường → mã hoá lại ngay."""
+    try:
+        raw = CREDS_FILE.read_text("utf-8-sig").strip()
+    except OSError:
+        return None
+    if not raw:
+        return None
+    sealed = secret_store.is_sealed(raw)
+    try:
+        data = json.loads(secret_store.unseal(raw) if sealed else raw)
+    except ValueError:
+        return None
+    if not sealed and isinstance(data, dict) and secret_store.available():
+        secret_store.backup_once(CREDS_FILE)
+        _write_creds(data)
+    return data if isinstance(data, dict) else None
+
+
+def _write_creds(data: dict) -> None:
+    secret_store.write_text(CREDS_FILE, json.dumps(data, ensure_ascii=False))
 
 
 def _now() -> str:
@@ -152,11 +176,13 @@ class ZaloListener:
                 self._install(npm)
                 shutil.copy2(ASSETS_DIR / "zalo_bridge.mjs", TOOLS_DIR / "zalo_bridge.mjs")
                 ZALO_DIR.mkdir(parents=True, exist_ok=True)
-                proc = subprocess.Popen([node, "zalo_bridge.mjs", str(CREDS_FILE)], cwd=TOOLS_DIR, stdin=subprocess.PIPE,
+                proc = subprocess.Popen([node, "zalo_bridge.mjs"], cwd=TOOLS_DIR, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                                         errors="replace", creationflags=NO_WINDOW)
                 with self._lock:
                     self._proc = proc
+                proc.stdin.write(json.dumps({"cmd": "creds", "data": _read_creds()}) + "\n")  # 🔒 phiên đã giải mã — qua stdin
+                proc.stdin.flush()
                 self._set(status="starting", message="Đang khởi động Zalo…", error="", since=_now())
                 for line in proc.stdout:
                     self._on_line(line)
@@ -205,6 +231,8 @@ class ZaloListener:
             self._set(error=f"{ev.get('stage')}: {ev.get('message')}")
         elif kind == "message":
             self._on_message(ev)
+        elif kind == "creds" and isinstance(ev.get("data"), dict):  # quét QR xong → lưu phiên ĐÃ MÃ HOÁ (không ghi log)
+            _write_creds(ev["data"])
 
     # ------------------------------------------------------------------ hộp tin + tạo yêu cầu
     def _inbox(self) -> list:

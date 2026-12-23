@@ -3,6 +3,7 @@ import json
 import threading
 from pathlib import Path
 
+from . import secret_store
 from .paths import DATA_DIR
 
 SETTINGS_FILE = DATA_DIR / "settings.json"
@@ -35,6 +36,7 @@ DEFAULTS = {
     "mcp_server_full": False,
     # 💰 duyệt chi quảng cáo (ad_spend.py): trần ngân sách VND/ngày; khoá chi = chỉ tạo tạm dừng, không duyệt được
     "ads_daily_cap": 1000000, "ads_spend_lock": False,  # ⚡ Toàn quyền cho Claude / Codex: nhóm tốn lượt không hỏi (đăng / QC / xoá vẫn hỏi)
+    "post_review_all": True, "post_review_off": [],  # 📝 mọi Fanpage phải Quản trị duyệt bài (trừ page miễn duyệt)
     "ngrok_on": False, "ngrok_domain": "", "ngrok_auto": False,  # 🌍 ngrok (mặc định tắt)
     "update_repo": "", "update_auto_check": True,  # ⬆ cập nhật trong app ("" = repo mặc định trong app/updater.py)
     "web_access_on": False, "web_access_port": 47870,  # 🌐 Giao diện Web (app/web_access.py) — mặc định tắt
@@ -100,17 +102,29 @@ def clean_api_key(value) -> str:
     return next((p for p in parts if p.startswith(("sk-", "AIza"))), parts[0]).strip("\"'")
 
 
+def _is_secret(path: tuple) -> bool:
+    """🔒 Khoá nào trong settings.json được mã hoá DPAPI: mọi …_api_key và khoá xAI của Grok CLI."""
+    return len(path) == 1 and (path[0].endswith("_api_key") or path[0].endswith("_cli_key"))
+
+
 class Settings:
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._data = dict(DEFAULTS)
+        plain = False
         if SETTINGS_FILE.exists():
             try:
-                self._data.update(json.loads(SETTINGS_FILE.read_text("utf-8")))
+                disk = json.loads(SETTINGS_FILE.read_text("utf-8"))
+                plain = isinstance(disk, dict) and secret_store.has_plain(disk, _is_secret)
+                self._data.update(secret_store.unseal_tree(disk)[0] if isinstance(disk, dict) else {})
             except (OSError, json.JSONDecodeError):
                 pass
         for key in [k for k in self._data if k.endswith("_api_key")]:  # khoá lưu từ trước dính khoảng trắng / chữ thừa
             self._data[key] = clean_api_key(self._data[key])
+        if plain:  # 🔒 khoá API / xAI cũ còn chữ thường trong settings.json → chuyển sang mã hoá DPAPI ngay
+            secret_store.backup_once(SETTINGS_FILE)
+            with self._lock:
+                self._write()
 
     def reload(self) -> list[str]:
         """⟳ Làm mới: đọc lại settings.json (file bị sửa từ ngoài / chép từ máy khác) → TÊN các khoá đã đổi
@@ -123,6 +137,7 @@ class Settings:
             return []
         if not isinstance(disk, dict):
             return []
+        disk = secret_store.unseal_tree(disk)[0]
         with self._lock:
             new = dict(DEFAULTS)
             new.update(disk)
@@ -156,10 +171,15 @@ class Settings:
                     continue
                 if key in DEFAULTS:
                     self._data[key] = clean_api_key(value) if key.endswith("_api_key") else value
-            tmp = SETTINGS_FILE.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=2), "utf-8")
-            tmp.replace(SETTINGS_FILE)
+            self._write()
         return self.all()
+
+    def _write(self) -> None:
+        """Ghi settings.json — khoá API / xAI luôn ghi ở dạng đã mã hoá DPAPI (gọi trong self._lock)."""
+        tmp = SETTINGS_FILE.with_suffix(".tmp")
+        sealed = secret_store.seal_tree(self._data, _is_secret)
+        tmp.write_text(json.dumps(sealed, ensure_ascii=False, indent=2), "utf-8")
+        tmp.replace(SETTINGS_FILE)
 
     @property
     def output_dir(self) -> Path:

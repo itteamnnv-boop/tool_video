@@ -11,7 +11,6 @@
 
 Dữ liệu: DATA_DIR/posts/posts.json; file: DATA_DIR/posts/media/<id>/ (phục vụ qua /post-media/, chỉ ảnh/video).
 """
-import getpass
 import json
 import re
 import shutil
@@ -21,6 +20,9 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from contextlib import nullcontext
+
+from . import post_review
 from .paths import DATA_DIR
 from .users import ScopedPath, owner_name  # 👥 người tạo bài, không gian riêng
 
@@ -66,7 +68,10 @@ def now() -> str:
 
 
 def who() -> str:
-    return f"{getpass.getuser()} (ứng dụng trên máy này)"
+    """Người thao tác: tài khoản web / Máy chủ / MCP / tác vụ nền (nhật ký app/audit.py)."""
+    from . import audit
+
+    return audit.who_label()
 
 
 class PostStore:
@@ -171,9 +176,18 @@ class PostStore:
                 post = {"id": pid, "owner": owner_name(), "created_at": now(), "source": "manual", "source_name": "", "status": "draft",
                         "publishes": []}
                 posts.append(post)
+            before = (post.get("caption"), post.get("kind"), post.get("link"), list(post.get("files") or []))
             post.update(title=title or caption[:60] or link[:60] or "Bài đăng", caption=caption, kind=kind, link=link,
                         files=self._copy_media(pid, files), updated_at=now())
+            sch = post.get("schedule") or {}
+            changed = before != (post["caption"], post["kind"], post["link"], post["files"])
+            if changed and sch.get("approved_by") and not sch.get("running") and not post_review.can_publish():
+                # 📝 nội dung đã duyệt bị sửa bởi người không duyệt được → lịch cũ hết hiệu lực, chờ Quản trị duyệt lại
+                self._pending_fields(post, sch.get("page_ids") or [], sch.get("pages") or [], "app", sch.get("at"),
+                                     "Sửa bài đã duyệt")
             self._save(posts)
+        if post.get("status") == "pending":
+            post_review.changed()
         return self.public(post)
 
     def delete(self, pid: str) -> None:
@@ -241,7 +255,13 @@ class PostStore:
         videos = [f for f in files if Path(f).suffix.lower() in VIDEO_EXT]
         caption = post.get("caption") or ""
         pages = {p["id"]: p for p in self.facebook.state().get("pages", [])}
-        by, results = who(), []
+        if post_review.any_required(page_ids) and not post_review.can_publish():  # 📝 chưa duyệt → gửi Quản trị duyệt
+            names = [(pages.get(i) or {}).get("name", i) for i in page_ids]
+            post = self._update(pid, lambda p: self._pending_fields(p, page_ids, names, "at" if scheduled_at else "now",
+                                                                    scheduled_at, "Quản lý bài đăng"))
+            post_review.changed()
+            return {"post": self.public(post), "results": [], "pending": True}
+        by, results = post_review.approved_by() or who(), []
         for page_id in page_ids:
             page_name = (pages.get(page_id) or {}).get("name", page_id)
             try:
@@ -259,6 +279,7 @@ class PostStore:
                 p["status"] = "error"
 
         post = self._update(pid, apply)
+        post_review.changed()
         return {"post": self.public(post), "results": results}
 
     # ------------------------------------------------------------------ lên lịch (app tự đăng)
@@ -278,6 +299,8 @@ class PostStore:
             raise PostError("Giờ đăng phải sau bây giờ ít nhất 1 phút (tối đa 1 năm)")
         pages = {p["id"]: p for p in self.facebook.state().get("pages", [])} if self.facebook else {}
         names = [(pages.get(i) or {}).get("name", i) for i in page_ids]
+        ok_now = post_review.can_publish()
+        approver = (post_review.approved_by() or who()) if ok_now else ""
 
         def apply(p):
             if (p.get("schedule") or {}).get("running"):
@@ -286,12 +309,19 @@ class PostStore:
             missing = [f.name for f in files if not f.is_file()]
             if missing:
                 raise PostError(f"Thiếu file của bài: {', '.join(missing)} — sửa bài và chọn lại ảnh / video")
+            if post_review.any_required(page_ids) and not ok_now:  # 📝 lịch chưa duyệt → Chờ duyệt (giữ giờ + Fanpage)
+                self._pending_fields(p, page_ids, names, "app", at, "Lên lịch")
+                return
             p["schedule"] = {"at": at, "page_ids": page_ids, "pages": names, "by": by or who(), "set_at": now()}
+            if approver:
+                p["schedule"]["approved_by"] = approver  # tới giờ bộ hẹn giờ đăng dưới tên người duyệt này
             p["status"] = "queued"
             p.pop("auto", None)
-            self._approved(p, by or who())
+            self._approved(p, approver or by or who())
 
-        return self.public(self._update(pid, apply))
+        post = self._update(pid, apply)
+        post_review.changed()  # bài vừa vào / ra khỏi Chờ duyệt → Quản trị cập nhật số
+        return self.public(post)
 
     def unschedule(self, pid: str) -> dict:
         """Huỷ lịch đăng: bài về Nháp (hoặc Đã đăng nếu từng đăng thành công)."""
@@ -320,12 +350,16 @@ class PostStore:
     def _run_schedule(self, pid: str, sch: dict, label: str) -> dict:
         """Đăng bài đã giữ chỗ lên các Fanpage của lịch, rồi xoá lịch + ghi kết quả (auto) cho thông báo."""
         try:
-            res = self.publish(pid, sch["page_ids"], True)
+            ab = sch.get("approved_by")
+            with post_review.approved_as(ab, "schedule") if ab else nullcontext():
+                res = self.publish(pid, sch["page_ids"], True)
             results = res["results"]
             ok = [r for r in results if not r["error"]]
             auto = {"at": int(time.time() * 1000), "ok": bool(ok), "how": label,
                     "url": next((r["url"] for r in ok if r["url"]), ""),
                     "error": "; ".join(f"{r['page']}: {r['error']}" for r in results if r["error"])[:500]}
+            if res.get("pending"):  # lịch cũ (trước khi bật duyệt bài) / chưa duyệt → không đăng, chờ Quản trị
+                auto.update(ok=False, error="Chưa được Quản trị duyệt — bài chuyển sang Chờ duyệt")
         except Exception as exc:  # lỗi chung (thiếu file, Facebook chưa nối…) → ghi lại, không làm chết bộ hẹn giờ
             res, auto = None, {"at": int(time.time() * 1000), "ok": False, "how": label, "url": "", "error": str(exc)[:500]}
 
@@ -408,7 +442,36 @@ class PostStore:
             posts = self._load()
             posts.append(post)
             self._save(posts)
+        post_review.changed()
         return self.public(post)
+
+    @staticmethod
+    def _pending_fields(p: dict, page_ids: list, pages: list, when: str, at, source: str) -> None:
+        """Chuyển bài sang Chờ duyệt — giữ Fanpage + thời điểm người gửi đã chọn (Quản trị duyệt là đăng đúng như vậy)."""
+        when = when if when in REVIEW_WHEN else "now"
+        p["status"] = "pending"
+        p.pop("schedule", None)
+        p["review"] = {"page_ids": [str(i) for i in page_ids or []], "pages": list(pages or []), "when": when,
+                       "at": int(at) if at and when != "now" else None, "by": who(), "requested_at": now(),
+                       "from": source}
+
+    def approve(self, pid: str, page_ids=None, when: str = "", at: int | None = None) -> dict:
+        """📝 Quản trị duyệt bài Chờ duyệt (gọi trong post_review.approved_as + đúng không gian của bài): đăng ngay /
+        hẹn giờ trên Facebook / lên lịch app tự đăng — mặc định đúng như người gửi đã chọn."""
+        post = next((p for p in self._load() if p["id"] == pid), None)
+        if post is None:
+            raise PostError("Không tìm thấy bài đăng")
+        if post.get("status") != "pending":
+            raise PostError("Bài này không còn chờ duyệt")
+        rv = post.get("review") or {}
+        page_ids = [str(i) for i in (page_ids or rv.get("page_ids") or []) if i]
+        when = when if when in REVIEW_WHEN else rv.get("when") or "now"
+        at = int(at) if at else rv.get("at")
+        if not page_ids:
+            raise PostError("Bài chưa chọn Fanpage — chọn Fanpage khi duyệt")
+        if when == "app":
+            return {"post": self.schedule(pid, page_ids, at, True), "results": []}
+        return self.publish(pid, page_ids, True, at if when == "at" else None)
 
     @staticmethod
     def _approved(p: dict, by: str) -> None:
@@ -417,16 +480,20 @@ class PostStore:
             p["reviewed"] = {"ok": True, "by": by, "at": now()}
             p.pop("review", None)
 
-    def reject(self, pid: str) -> dict:
+    def reject(self, pid: str, by: str = "") -> dict:
         """Từ chối bài chờ duyệt: không đăng, giữ bài trong danh sách (sửa rồi đăng tay vẫn được)."""
+        by = by or who()
+
         def apply(p):
             if p.get("status") != "pending":
                 raise PostError("Bài này không còn chờ duyệt")
             p["status"] = "rejected"
-            p["reviewed"] = {"ok": False, "by": who(), "at": now()}
+            p["reviewed"] = {"ok": False, "by": by, "at": now()}
             p.pop("review", None)
 
-        return self.public(self._update(pid, apply))
+        post = self._update(pid, apply)
+        post_review.changed()
+        return self.public(post)
 
     def pending_count(self) -> int:
         return sum(1 for p in self._load() if p.get("status") == "pending")

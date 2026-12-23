@@ -1289,6 +1289,13 @@ function createCanvasPage(CFG) {
 
   /* ---------------------------------------------------------------- ô cấu hình node khối (dựng từ fields của Workflow) */
   const SRC = { fb: null, studio: null };
+  // 📝 Quản trị bật duyệt bài: khối Đăng bài lên page cần duyệt LUÔN lưu Chờ duyệt — ô “Tự đăng” bị khoá
+  const reviewLocked = n => {
+    const r = (SRC.fb || {}).review;
+    const pid = String(((n && n.config) || {}).page_id || '');
+    return !!(r && r.all && !(pid && (r.off || []).includes(pid)));
+  };
+  const REVIEW_NOTE = '<small class="muted">🔒 Quản trị đã bật <b>duyệt bài đăng</b>: khi chạy, bài được lưu vào Quản lý bài đăng ở mục “Chờ duyệt” — Quản trị duyệt mới lên Fanpage.</small>';
   async function loadSources(force) {
     if (force || !SRC.fb) {
       const res = await api('wf_fb_options');
@@ -1382,7 +1389,7 @@ function createCanvasPage(CFG) {
           <small class="muted">Để trống → tự phân tích khi chạy</small></div>` : '')).join('')}</div>
         ${s.outputs.some(o => o.type === 'text') && (n.out || {}).text !== undefined && n.wtype !== 'input_text' ? `<label class="field"><span>Kết quả — sửa được trước khi dùng tiếp</span>
           <textarea data-out rows="6">${esc((n.out || {}).text || '')}</textarea></label>` : ''}
-        ${['fb_post', 'fb_schedule'].includes(n.wtype) ? `<label class="cv-opt-check cv-auto-post ${n.auto_post ? 'on' : ''}" title="Bật: khi chạy, khối này đăng / hẹn giờ thẳng lên Fanpage, không dừng chờ bạn duyệt"><input type="checkbox" data-auto-post ${n.auto_post ? 'checked' : ''}> 🚀 Tự đăng không cần duyệt</label>
+        ${['fb_post', 'fb_schedule'].includes(n.wtype) && reviewLocked(n) ? REVIEW_NOTE : ['fb_post', 'fb_schedule'].includes(n.wtype) ? `<label class="cv-opt-check cv-auto-post ${n.auto_post ? 'on' : ''}" title="Bật: khi chạy, khối này đăng / hẹn giờ thẳng lên Fanpage, không dừng chờ bạn duyệt"><input type="checkbox" data-auto-post ${n.auto_post ? 'checked' : ''}> 🚀 Tự đăng không cần duyệt</label>
           <small class="${n.auto_post ? 'warn-text' : 'muted'}">${n.auto_post ? '⚠ Khi chạy sẽ ĐĂNG THẲNG lên Fanpage, không hỏi lại — tắt ô trên nếu muốn xem trước.'
             : n.to_posts ? '📥 Không đăng ngay: bài được lưu vào Quản lý bài đăng ở mục “Chờ duyệt” (có thông báo 🔔 + chuông) — Canvas chạy tiếp, bạn duyệt & đăng ở đó.'
             : '🔒 Dừng chờ bạn bấm “Đồng ý đăng” trên node trước khi đăng.'}</small>
@@ -3252,7 +3259,7 @@ function createCanvasPage(CFG) {
         const fields = wspec(n).fields.filter(f => ASK_TYPES.includes(f.type) && f.key !== 'ask' && fieldVisible(f, cfg) && askOn(n, f.key));
         return `<div class="cv-ask-block" data-ask-wf="${esc(n.id)}">${title(n)}<div class="cv-wf-fields">${fields.map(f => fieldHtml(f, cfg)).join('')
           || '<small class="muted">Không có ô nào cần hỏi ở lượt này</small>'}</div>
-          ${['fb_post', 'fb_schedule'].includes(n.wtype) ? `<label class="cv-opt-check cv-auto-post ${n.auto_post ? 'on' : ''}"><input type="checkbox" data-ask-auto="${esc(n.id)}" ${n.auto_post ? 'checked' : ''}>
+          ${['fb_post', 'fb_schedule'].includes(n.wtype) && reviewLocked(n) ? REVIEW_NOTE : ['fb_post', 'fb_schedule'].includes(n.wtype) ? `<label class="cv-opt-check cv-auto-post ${n.auto_post ? 'on' : ''}"><input type="checkbox" data-ask-auto="${esc(n.id)}" ${n.auto_post ? 'checked' : ''}>
             🚀 Tự đăng không cần duyệt <small class="muted">(lần này và các lần chạy sau)</small></label>` : ''}
           ${askPick(n, open)}</div>`;
       };
