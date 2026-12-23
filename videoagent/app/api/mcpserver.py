@@ -1,4 +1,4 @@
-"""API · 🔌 VideoAgent MCP (mcp_server_*): cổng MCP cho Claude Code điều khiển app (app/mcp_server.py).
+"""API · 🔌 VideoAgent MCP (mcp_server_*): cổng MCP cho Claude Code / Codex điều khiển app (app/mcp_server.py).
 Sự kiện lên giao diện: mcp_server_approval (hộp xin duyệt), mcp_server_changed (nhật ký / trạng thái).
 Mã bí mật không bao giờ trả về giao diện (lệnh hiển thị đã che)."""
 import atexit
@@ -36,9 +36,9 @@ class McpServerApi:
         """Mở app: bật lại cổng MCP nếu lần trước đang bật."""
         return self._mcps_call(self._mcps().boot)
 
-    def mcp_server_set(self, on=None, port=None, groups=None) -> dict:
-        """Bật / tắt cổng, đổi cổng, chọn nhóm công cụ được mở."""
-        return self._mcps_call(self._mcps().set, on, port, groups)
+    def mcp_server_set(self, on=None, port=None, groups=None, full=None) -> dict:
+        """Bật / tắt cổng, đổi cổng, chọn nhóm công cụ được mở, ⚡ Toàn quyền (nhóm tốn lượt không hỏi)."""
+        return self._mcps_call(self._mcps().set, on, port, groups, full)
 
     def mcp_server_approve(self, rid: str, allow: bool, grant: bool = False) -> dict:
         """Người dùng duyệt / từ chối 1 thao tác Claude yêu cầu (grant = cho phép nhóm tốn lượt trong 1 giờ)."""
@@ -51,6 +51,10 @@ class McpServerApi:
     def mcp_server_add_claude(self) -> dict:
         """Thêm VideoAgent vào Claude Code (chạy `claude mcp add` trong app — mã bí mật không qua giao diện)."""
         return self._mcps_call(self._mcps().add_to_claude)
+
+    def mcp_server_add_codex(self) -> dict:
+        """Thêm / cập nhật VideoAgent trong config.toml của Codex (mã bí mật không qua giao diện)."""
+        return self._mcps_call(self._mcps().add_to_codex)
 
     def mcp_server_copy(self) -> dict:
         """Chép lệnh kết nối (có mã bí mật) vào clipboard của máy."""

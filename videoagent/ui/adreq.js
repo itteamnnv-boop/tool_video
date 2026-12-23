@@ -80,7 +80,7 @@
       const m = await api('adreq_meta');
       if (!m.ok) return toast(m.error, 'error');
       R.meta = m; R.account = ALL;  // mở app: mặc định làm việc trên TẤT CẢ tài khoản (chọn 1 tài khoản nếu muốn)
-      api('ads_accounts').then(res => {
+      (window.adsAccountsShared ? window.adsAccountsShared() : api('ads_accounts')).then(res => {
         R.accounts = res.ok ? res.accounts || [] : [];
         render();
       });

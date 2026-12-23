@@ -17,6 +17,8 @@ Mỗi nhóm tính năng 1 file (mixin), lớp Api ghép tất cả lại — JS 
   mcp.py — Kết nối MCP (mcp_*): máy chủ MCP của app, quyền từng công cụ, thử gọi, nhật ký (Trợ lý Canvas đọc dữ liệu)
   common.py — logger, _ok / _fail
 """
+import re
+
 from .ads import AdsApi
 from .campaign import CampaignApi
 from .canvas import CanvasApi
@@ -172,5 +174,53 @@ for _screen, _names in SCREEN_APIS.items():
 
 for _name in [n for n in dir(Api) if not n.startswith("_") and callable(getattr(Api, n))]:
     setattr(Api, _name, _host_call(getattr(Api, _name)))
+
+
+# 📜 nhật ký thao tác (app/audit.py): lệnh đăng bài / quảng cáo / tốn lượt / xoá / quản trị — từ Web, cửa sổ app và MCP
+_AUDIT_DESTRUCTIVE = re.compile(r"(^|_)(delete|remove|clear|reset|purge|wipe|drop|trash|logout|kick|revoke)(_|$)")
+_AUDIT_SKIP = {"admin_spend_decide", "admin_spend_config", "admin_audit_csv",  # tự ghi chi tiết hơn
+               "rview_frame", "rview_input", "setup_check_bg", "llm_cli_job", "llm_cli_node"}  # gọi liên tục / chỉ hỏi
+
+
+def _audited(name: str) -> bool:
+    from .. import users
+
+    if name in _AUDIT_SKIP or name.endswith("_boot"):
+        return False
+    if name in users.PUBLISH or name in users.SPEND or name in users.FB_SELF or _AUDIT_DESTRUCTIVE.search(name):
+        return True
+    if name in ("save_settings", "space_transfer", "space_set"):
+        return True
+    return users.is_admin_only(name) and not users.is_read(name) and name not in users.ADMIN_READ_OK
+
+
+def _audit_call(name: str, fn):
+    import functools
+
+    from .. import audit
+
+    @functools.wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        target = next((str(a) for a in args if isinstance(a, (str, int)) and not isinstance(a, bool)
+                       and str(a) and len(str(a)) <= 120), "")
+        try:
+            res = fn(self, *args, **kwargs)
+        except Exception as exc:
+            audit.record(name, target, audit.call_detail(name, args, kwargs), ok=False, error=str(exc))
+            raise
+        bad = isinstance(res, dict) and res.get("ok") is False
+        detail = audit.call_detail(name, args, kwargs)
+        inner = res.get("result") if isinstance(res, dict) else None
+        if isinstance(res, dict) and (res.get("pending_spend") or (isinstance(inner, dict) and inner.get("pending_spend"))):
+            detail["pending_spend"] = True  # lệnh tiêu tiền đã thành yêu cầu duyệt chi
+        audit.record(name, target, detail, ok=not bad, error=str(res.get("error") or "") if bad else "")
+        return res
+    return wrapped
+
+
+for _name in [n for n in dir(Api) if not n.startswith("_") and callable(getattr(Api, n))]:
+    if _audited(_name):  # nằm TRONG _host_call → biết được người ngồi ở cửa sổ app
+        _inner = getattr(Api, _name).__wrapped__
+        setattr(Api, _name, _host_call(_audit_call(_name, _inner)))
 
 __all__ = ["Api"]

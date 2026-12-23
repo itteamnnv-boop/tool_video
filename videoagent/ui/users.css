@@ -160,3 +160,34 @@
 .usr-fpmain small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .usr-pmode .usr-inline{white-space:nowrap;width:auto;flex-direction:row}
 .usr-form .usr-pmode input[type=radio]{width:16px;height:16px;flex:none;margin:0}
+
+/* 💰📜 Duyệt chi & Nhật ký (audit.js) */
+.aud-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.aud-head h3{margin:0}
+.aud-tabs{display:flex;gap:6px}
+.aud-tabs button{background:transparent;border:1px solid var(--line2);color:var(--muted);border-radius:8px;padding:6px 12px;cursor:pointer}
+.aud-tabs button.on{color:var(--text);border-color:var(--lime)}
+.aud-tabs b{background:var(--orange);color:#111;border-radius:9px;padding:0 6px;margin-left:4px;font-size:11px}
+.aud-cfg{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.aud-cfg label{display:flex;align-items:center;gap:10px;border:1px solid var(--line2);border-radius:10px;padding:10px 12px}
+.aud-cfg label span{display:flex;flex-direction:column}
+.aud-cfg small,.aud-table small{display:block;color:var(--muted);font-size:11.5px}
+.aud-cap input{width:140px}
+.aud-note{font-size:12px;margin:6px 0 12px}
+.aud-table{width:100%;border-collapse:collapse;font-size:13px}
+.aud-table th,.aud-table td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+.aud-table td.num{text-align:right;white-space:nowrap}
+.aud-table td.act{white-space:nowrap}
+.aud-table tr.bad td{background:rgba(255,80,80,.06)}
+.aud-chip{font-size:11.5px;border:1px solid var(--line2);border-radius:6px;padding:1px 6px}
+.aud-chip.pending{color:var(--orange);border-color:var(--orange)}
+.aud-chip.approved{color:var(--lime)}
+.aud-chip.rejected,.aud-chip.error{color:var(--red)}
+.aud-filter{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.aud-filter select,.aud-filter input{width:auto;flex:0 0 auto}
+.aud-filter input{min-width:200px}
+.aud-verify{font-size:12px;margin-left:auto}
+.aud-verify.ok{color:var(--lime)}
+.aud-verify.bad{color:var(--red);font-weight:600}
+.aud-det{font-family:var(--mono);word-break:break-all}
+.aud-empty{color:var(--muted);padding:20px 0}

@@ -17,6 +17,56 @@ class AdsApi:
     def ads_status(self) -> dict:
         return _ok(ads=self._ads.status())
 
+    # ------------------------------------------------------------------ 💰 duyệt chi quảng cáo + 📜 nhật ký (Quản trị)
+    def admin_spend_state(self) -> dict:
+        from .. import ad_spend
+
+        return _ok(requests=ad_spend.list_all(), cap=ad_spend.cap(), lock=ad_spend.locked(),
+                   can_decide=ad_spend.can_decide())
+
+    def admin_spend_decide(self, rid: str, ok: bool, note: str = "") -> dict:
+        from .. import ad_spend
+
+        self._adbot_store()  # Trợ lý QC nghe kết quả duyệt để cập nhật bản kế hoạch
+        try:
+            return _ok(request=ad_spend.decide(str(rid or ""), ok is True, str(note or "")))
+        except ad_spend.SpendError as exc:
+            return _fail(exc)
+
+    def admin_spend_config(self, lock=None, cap=None) -> dict:
+        """Khoá chi (chỉ tạo tạm dừng) / trần ngân sách VND/ngày."""
+        from .. import ad_spend, audit
+
+        if not ad_spend.can_decide():
+            return {"ok": False, "error": "Chỉ Quản trị đổi được"}
+        values = {}
+        if lock is not None:
+            values["ads_spend_lock"] = bool(lock)
+        if cap is not None:
+            try:
+                cap = int(float(cap))
+            except (TypeError, ValueError):
+                return {"ok": False, "error": "Trần ngân sách phải là số"}
+            if not 0 <= cap <= 1_000_000_000:
+                return {"ok": False, "error": "Trần ngân sách không hợp lệ"}
+            values["ads_daily_cap"] = cap
+        before = {"lock": ad_spend.locked(), "cap": ad_spend.cap()}
+        settings.update(values)
+        audit.record("admin_spend_config", "", {"before": before, "after": values})
+        return self.admin_spend_state()
+
+    def admin_audit_list(self, month: str = "", user: str = "", query: str = "", kind: str = "", limit: int = 500) -> dict:
+        from .. import audit
+
+        return _ok(rows=audit.read(month, user, query, kind, limit), months=audit.months(), verify=audit.verify(month))
+
+    def admin_audit_csv(self, month: str = "", user: str = "", query: str = "", kind: str = "") -> dict:
+        from .. import audit
+
+        rows = audit.read(month, user, query, kind, 5000)
+        audit.record("admin_audit_export", month, {"rows": len(rows), "user": user, "kind": kind, "query": query})
+        return _ok(csv=audit.to_csv(rows), name=f"nhat-ky-{month or 'thang-nay'}.csv")
+
     def ads_accounts(self, refresh: bool = False) -> dict:
         return self._ads_call("accounts", self._ads.accounts, bool(refresh))
 

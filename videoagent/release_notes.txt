@@ -1,2 +1,7 @@
-﻿- Khôi phục mục Grok Canvas trên thanh bên (ngay dưới Canvas) — bản 1.0.37 đã gộp vào Canvas làm mất mục này.
-- Trong màn Canvas vẫn có 2 tab Canvas / Grok Canvas để chuyển nhanh.
+﻿- 💰 Duyệt chi quảng cáo (chặn ở phần lõi): bật quảng cáo, chạy ngay / theo lịch, tăng ngân sách → tạo TẠM DỪNG + gửi yêu cầu; chỉ Quản trị duyệt mới bật trên Meta.
+- Trần ngân sách 1.000.000đ/ngày (Quản trị đổi được); vượt trần bị từ chối. Công tắc "Chỉ tạo tạm dừng — khoá chi".
+- 📜 Nhật ký thao tác ghi ra tệp theo tài khoản web (đăng bài, quảng cáo, tốn lượt, xoá, quản trị, đăng nhập, lệnh bị từ chối); có kiểm chống sửa, xuất CSV.
+- Màn mới "Duyệt chi & Nhật ký" trong nhóm Quản trị.
+- 🔌 MCP: nút Thêm vào Codex, chế độ Toàn quyền cho Claude / Codex (đăng bài, quảng cáo, xoá vẫn hỏi duyệt), app_methods / app_call; hộp duyệt ghi tên nơi gọi, chỉ Quản trị thấy.
+- Che khoá / mã trong URL ở nhật ký app (videoagent.log).
+- Tăng tốc Giao diện Web: nén gzip, đệm tệp giao diện theo phiên bản, gọi API gọn hơn.

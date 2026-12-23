@@ -20,7 +20,7 @@ from .users import ScopedPath
 STORE = ScopedPath(DATA_DIR / "ad_assistant")  # 👥 không gian riêng từng tài khoản (Máy chủ: chỗ cũ; tài khoản: …/_users/<tên>)
 MAX_CHAT = 60
 STATUSES = {"draft": "Nháp", "pending": "Chờ duyệt", "paused": "Đã tạo — tạm dừng", "scheduled": "Đã lên lịch",
-            "running": "Đang chạy", "error": "Lỗi"}
+            "running": "Đang chạy", "error": "Lỗi", "spend_wait": "Đã tạo tạm dừng — chờ Quản trị duyệt chi"}
 MODES = {"paused": "PAUSED", "schedule": "ACTIVE", "now": "ACTIVE"}
 DEFAULT_FORM = {"account_id": "", "page_id": "", "post_id": "", "post_preview": "", "post_picture": "",
                 "objective": "engagement", "name": "",
@@ -117,6 +117,30 @@ class AdAssistant:
         self.ads = ads
         self.license = license_mgr
         self._lock = threading.Lock()
+        from . import ad_spend
+
+        ad_spend.listen("adbot", self._on_spend)  # 💰 Quản trị duyệt / từ chối chi → cập nhật bản kế hoạch
+
+    def _on_spend(self, req: dict) -> None:
+        from . import users
+
+        origin = req.get("origin") or {}
+        prev_user, prev_owner = users.current(), getattr(users._ctx, "owner", None)
+        users.set_current(None)
+        users.set_task_owner(origin.get("space", ""))  # bản kế hoạch nằm trong không gian người gửi
+        try:
+            with self._lock:
+                plan = self.get(origin.get("id"))
+                ok = req["status"] == "approved"
+                plan["status"] = {"schedule": "scheduled", "now": "running"}.get(origin.get("mode"), "running") if ok \
+                    else ("error" if req["status"] == "error" else "paused")
+                plan.setdefault("approval", {})["spend"] = {"status": req["status"], "by": req.get("decided_by"),
+                                                            "at": req.get("decided_at"), "result": req.get("result"),
+                                                            "note": req.get("note")}
+                self._save(plan)
+        finally:
+            users.set_current(prev_user)
+            users.set_task_owner(prev_owner)
 
     # ------------------------------------------------------------------ lưu trữ
     @staticmethod
@@ -362,7 +386,8 @@ class AdAssistant:
             who = self.approver()
             payload = {**form, "name": form.get("name") or plan["name"], "status": MODES[mode],
                        "start_at": form.get("start_at") if mode == "schedule" else "",
-                       "confirmed_by": who if MODES[mode] == "ACTIVE" else ""}
+                       "confirmed_by": who if MODES[mode] == "ACTIVE" else "",
+                       "_origin": {"kind": "adbot", "id": plan["id"], "mode": mode}}
             plan["approval"] = {"by": who, "at": now(), "mode": mode}
             try:
                 result = self.ads.create_boost(payload)
@@ -372,5 +397,6 @@ class AdAssistant:
                 self._save(plan)
                 raise AssistantError(str(exc)) from exc
             plan["approval"]["result"] = result
-            plan["status"] = {"paused": "paused", "schedule": "scheduled", "now": "running"}[mode]
+            plan["status"] = "spend_wait" if result.get("pending_spend") else \
+                {"paused": "paused", "schedule": "scheduled", "now": "running"}[mode]
             return self._save(plan)

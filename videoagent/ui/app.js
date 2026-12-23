@@ -239,6 +239,8 @@ function navigate(view) {
   if (view === 'setup') window.SetupPage.show();  // 🧰 Cài đặt công cụ
   $('#page-users').classList.toggle('hidden', view !== 'users');
   if (view === 'users') window.UsersPage.show();  // 👥 Người dùng
+  $('#page-audit').classList.toggle('hidden', view !== 'audit');
+  if (view === 'audit') window.AuditUI.show();  // 💰 Duyệt chi & 📜 Nhật ký
   $('#page-cast').classList.toggle('hidden', view !== 'cast');
   if (view === 'cast') window.CastPage.show();
   $('#page-posts').classList.toggle('hidden', view !== 'posts');
@@ -1219,9 +1221,10 @@ async function onAdsTableClick(e) {
     if (value == null || value.trim() === '' || Number(value) === item.daily_budget) return;
     const amount = Number(value.replace(/[.,\s](?=\d{3}\b)/g, '').replace(',', '.'));
     if (!(amount > 0)) return toast('Ngân sách phải là số lớn hơn 0', 'warn');
-    if (!confirm(`Đổi ngân sách “${item.name}” từ ${adsMoney(item.daily_budget)} thành ${adsMoney(amount)}/ngày?\nThay đổi có hiệu lực ngay và ảnh hưởng chi phí thật.`)) return;
+    if (!confirm(`Đổi ngân sách “${item.name}” từ ${adsMoney(item.daily_budget)} thành ${adsMoney(amount)}/ngày?\nGiảm ngân sách có hiệu lực ngay; tăng ngân sách cần Quản trị duyệt chi.`)) return;
     const res = await api('ads_set_budget', state.ads.account, item.id, amount);
     if (!res.ok) return toast(res.error, 'error');
+    if (res.result.pending_spend) return toast('💰 Tăng ngân sách cần Quản trị duyệt chi — đã gửi yêu cầu', 'ok');
     item.daily_budget = res.result.daily_budget;
     renderAdsTable();
     toast('Đã đổi ngân sách', 'ok');
@@ -1234,13 +1237,17 @@ async function onAdsTableChange(e) {
   const item = adsItem(input);
   const status = input.checked ? 'ACTIVE' : 'PAUSED';
   const msg = status === 'ACTIVE'
-    ? `BẬT “${item.name}”?\nQuảng cáo sẽ bắt đầu chạy và tiêu tiền thật từ tài khoản quảng cáo.`
+    ? `Gửi yêu cầu BẬT “${item.name}”?\nBật quảng cáo tiêu tiền thật — app gửi yêu cầu để Quản trị duyệt chi rồi mới bật.`
     : `Tạm dừng “${item.name}”?`;
   if (!confirm(msg)) { input.checked = !input.checked; return; }
   input.disabled = true;
   const res = await api('ads_set_status', item.id, status);
   input.disabled = false;
   if (!res.ok) { input.checked = !input.checked; return toast(res.error, 'error'); }
+  if (res.result && res.result.pending_spend) {  // 💰 bật = tiêu tiền → chờ Quản trị duyệt chi
+    input.checked = false;
+    return toast('💰 Đã gửi yêu cầu bật quảng cáo — chờ Quản trị duyệt chi', 'ok');
+  }
   toast(status === 'ACTIVE' ? 'Đã bật — Facebook có thể cần duyệt trước khi chạy' : 'Đã tạm dừng', 'ok');
   loadAdsData();
 }
@@ -2099,6 +2106,7 @@ const OfferForm = (() => {
 /* ------------------------------------------------------------------ backend events */
 window.__onBackend = ({ event, data }) => {
   if (event.startsWith('mcp_server_')) return window.McpServerUI && window.McpServerUI.update(event, data);  // 🔌
+  if (event === 'ad_spend_changed') return window.AuditUI && window.AuditUI.update(event, data);  // 💰 duyệt chi
   if (event === 'web_access_changed') {  // 🌐 (+ 🌍 ngrok phụ thuộc Giao diện Web)
     if (window.NgrokUI) window.NgrokUI.update();
     return window.WebAccessUI && window.WebAccessUI.update(event, data);

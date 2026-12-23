@@ -32,6 +32,9 @@ DEFAULTS = {
     "tvc_root": "", "tvc_claude_model": "", "tvc_rubric": "",
     # 🔌 VideoAgent MCP: cổng cho Claude Code điều khiển app (127.0.0.1, có mã bí mật) — mặc định tắt
     "mcp_server_on": False, "mcp_server_port": 47863, "mcp_server_groups": ["read", "draft", "spend", "publish"],
+    "mcp_server_full": False,
+    # 💰 duyệt chi quảng cáo (ad_spend.py): trần ngân sách VND/ngày; khoá chi = chỉ tạo tạm dừng, không duyệt được
+    "ads_daily_cap": 1000000, "ads_spend_lock": False,  # ⚡ Toàn quyền cho Claude / Codex: nhóm tốn lượt không hỏi (đăng / QC / xoá vẫn hỏi)
     "ngrok_on": False, "ngrok_domain": "", "ngrok_auto": False,  # 🌍 ngrok (mặc định tắt)
     "update_repo": "", "update_auto_check": True,  # ⬆ cập nhật trong app ("" = repo mặc định trong app/updater.py)
     "web_access_on": False, "web_access_port": 47870,  # 🌐 Giao diện Web (app/web_access.py) — mặc định tắt

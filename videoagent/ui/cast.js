@@ -41,10 +41,8 @@
   document.addEventListener('va:settings', () => { const b = $('#castBody'); if (C.meta && b && b.offsetParent) render(); });
 
   async function loadList() {
-    for (const kind of KINDS) {
-      const res = await api('cast_list', kind);
-      if (res.ok) C.items[kind] = res.items;
-    }
+    const all = await Promise.all(KINDS.map(kind => api('cast_list', kind)));  // ⚡ các loại tải song song
+    all.forEach((res, i) => { if (res.ok) C.items[KINDS[i]] = res.items; });
     if (C.cur) {
       C.cur = C.items[C.cur.kind].find(x => x.id === C.cur.id) || null;
       if (C.cur && !C.dirty) C.draft = clone(C.cur);

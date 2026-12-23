@@ -67,6 +67,10 @@ def _goto(page, url: str) -> None:
         pass
 
 
+# ⚡ nhịp kiểm ảnh mới (ms) — ngưỡng "ảnh đứng yên" vẫn tính bằng giây ở dưới → nhận ảnh sớm hơn, không lấy ảnh vẽ dở
+POLL_MS = 1000
+
+
 def _images(page, scope: str, exclude: str = "") -> list[str]:
     return page.evaluate(IMAGES_JS, {"scope": scope, "exclude": exclude})
 
@@ -112,7 +116,7 @@ def _wait_for_images(page, before: set, count: int, timeout_s: int, check_cancel
             elif soft and time.time() - since >= pending_cap:
                 log(f"Ảnh đã đứng yên {int(time.time() - since)} giây dù trang vẫn báo đang vẽ — lấy ảnh này", "warn")
                 return fresh[:count]
-        page.wait_for_timeout(2000)
+        page.wait_for_timeout(POLL_MS)
     seen = page.evaluate("() => [...document.images].filter(i => i.naturalWidth >= 400).length")
     raise LLMError(f"Chưa nhận được ảnh (hết thời gian chờ) — trang có {seen} ảnh lớn, {len(stable)} ảnh mới "
                    "nhận diện được. Thử tích 'Hiện trình duyệt' để xem trang.")

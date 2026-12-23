@@ -33,6 +33,16 @@
 
   document.addEventListener('va:settings', () => { const b = $('#adbotBody'); if (A.meta && b && b.offsetParent) render(); });
 
+  // ⚡ tab Trợ lý và tab Yêu cầu cùng mở màn → dùng chung 1 lần gọi ads_accounts (giữ 5 giây)
+  let accountsReq = null;
+  window.adsAccountsShared = () => {
+    if (!accountsReq) {
+      accountsReq = api('ads_accounts');
+      setTimeout(() => { accountsReq = null; }, 5000);
+    }
+    return accountsReq;
+  };
+
   async function loadPlans() {
     const res = await api('adbot_list');
     A.plans = res.ok ? res.plans : [];
@@ -40,7 +50,7 @@
 
   async function loadAccounts() {
     A.accounts = [];
-    const res = await api('ads_accounts');
+    const res = await window.adsAccountsShared();
     A.accounts = res.ok ? (res.accounts || []) : [];
     A.accountsError = res.ok ? '' : res.error;
     render();
@@ -330,7 +340,8 @@
       A.cur = res.plan;
       await loadPlans();
       render();
-      toast({ paused: 'Đã tạo chiến dịch (tạm dừng)', schedule: 'Đã lên lịch chạy quảng cáo', now: 'Đã tạo quảng cáo — sẽ chạy sau khi Meta duyệt' }[mode], 'ok');
+      toast(res.plan && res.plan.status === 'spend_wait' ? '💰 Đã tạo quảng cáo TẠM DỪNG — chờ Quản trị duyệt chi rồi mới chạy'
+        : { paused: 'Đã tạo chiến dịch (tạm dừng)', schedule: 'Đã lên lịch chạy quảng cáo', now: 'Đã tạo quảng cáo — sẽ chạy sau khi Meta duyệt' }[mode], 'ok');
     };
   }
 

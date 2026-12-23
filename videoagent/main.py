@@ -42,11 +42,33 @@ def _boot_server(api, settings) -> None:
     server_mode.start_checker(settings, api._emit)
 
 
+class _MaskSecrets(logging.Filter):
+    """🔒 Che giá trị bí mật trong URL ở nhật ký (vd httpx ghi “GET https://…/mcp?key=…”)."""
+    RE = None
+
+    def filter(self, record):
+        import re
+        if _MaskSecrets.RE is None:
+            _MaskSecrets.RE = re.compile(r"([?&](?:key|api_?key|token|access_token|secret|sig|signature|password)=)[^&\s\"'<>]+",
+                                         re.I)
+        try:
+            msg = record.getMessage()
+        except Exception:
+            return True
+        masked = _MaskSecrets.RE.sub(r"\1•••", msg)
+        if masked != msg:
+            record.msg, record.args = masked, None
+        return True
+
+
 def main() -> None:
+    handlers = [logging.FileHandler(LOG_FILE, encoding="utf-8"), logging.StreamHandler()]
+    for h in handlers:
+        h.addFilter(_MaskSecrets())
     logging.basicConfig(
         level=logging.DEBUG if os.environ.get("VIDEOAGENT_DEBUG") == "1" else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        handlers=[logging.FileHandler(LOG_FILE, encoding="utf-8"), logging.StreamHandler()],
+        handlers=handlers,
     )
     logging.getLogger("app").info("Khởi động VideoAgent · Python UTF-8 mode=%s · stdout=%s",
                                   sys.flags.utf8_mode, getattr(sys.stdout, "encoding", None))

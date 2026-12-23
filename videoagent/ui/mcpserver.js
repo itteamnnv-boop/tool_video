@@ -1,4 +1,4 @@
-/* 🔌 VideoAgent MCP — Claude Code kết nối điều khiển app (app/mcp_server.py).
+/* 🔌 VideoAgent MCP — Claude Code / Codex kết nối điều khiển app (app/mcp_server.py).
    1) Khung "Cho Claude điều khiển app" ở đầu màn Kết nối MCP: bật / tắt cổng, cổng, nhóm công cụ, thêm vào Claude Code,
       chép lệnh (mã bí mật đi thẳng app → Claude Code / clipboard, KHÔNG hiện trên giao diện), nhật ký lời gọi.
    2) Hộp XIN DUYỆT hiện ở mọi màn khi Claude gọi công cụ tốn lượt / đăng bài (Cho phép · Từ chối · Cho phép 1 giờ).
@@ -11,10 +11,10 @@
   const GROUP_HINT = {
     read: 'xem dự án, thư viện, bài đăng, kế hoạch QC, Canvas, tiến trình — tự cho phép',
     draft: 'lưu bài nháp, kế hoạch QC chờ duyệt, bảng Canvas — tự cho phép',
-    spend: 'tạo ảnh / video / content, chạy Canvas / workflow / Trợ lý TVC — hiện hộp xin duyệt',
-    publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG) — luôn xin duyệt từng lần',
+    spend: 'tạo ảnh / video / content, chạy Canvas / workflow / Trợ lý TVC — hiện hộp xin duyệt (bật Toàn quyền: chạy luôn)',
+    publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG), xoá / dọn dữ liệu — luôn xin duyệt từng lần',
   };
-  const APPROVAL = { auto: 'tự cho phép', grant: 'cho phép 1 giờ', user: 'bạn duyệt', denied: 'bị từ chối', blocked: 'bị chặn' };
+  const APPROVAL = { auto: 'tự cho phép', full: '⚡ toàn quyền', grant: 'cho phép 1 giờ', user: 'bạn duyệt', denied: 'bị từ chối', blocked: 'bị chặn' };
 
   async function call(name, ...args) {
     try {
@@ -42,22 +42,25 @@
     const [cls, label] = s.running ? ['on', `Đang mở · cổng ${s.port}`] : s.error ? ['err', 'Lỗi'] : ['off', 'Đang tắt'];
     const mins = Math.ceil((s.grant_left || 0) / 60);
     el.innerHTML = `<div class="mcps">
-      <header><span class="mcps-ic">🔌</span><div><h3>Cho Claude điều khiển app</h3>
-        <small class="muted">Claude Code kết nối vào app qua MCP — chỉ trên máy này (127.0.0.1), có mã bí mật riêng. Tạo ảnh / video và đăng bài luôn chờ bạn duyệt.</small></div>
+      <header><span class="mcps-ic">🔌</span><div><h3>Cho Claude / Codex điều khiển app</h3>
+        <small class="muted">Claude Code và Codex kết nối vào app qua MCP — chỉ trên máy này (127.0.0.1), có mã bí mật riêng. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; đăng bài, quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video và đăng bài luôn chờ bạn duyệt.'}</small></div>
         <span class="mcps-sp"></span><span class="mcps-pill ${cls}"><i></i>${esc(label)}</span>
         <label class="mcps-switch" title="Bật / tắt cổng MCP"><input type="checkbox" data-ms-on ${s.on ? 'checked' : ''}><i></i></label></header>
       ${s.error ? `<div class="mcps-err">⚠ ${esc(s.error)}</div>` : ''}
       <div class="mcps-grid">
-        <section><h4>1. Kết nối Claude Code</h4>
+        <section><h4>1. Kết nối Claude Code / Codex</h4>
           <div class="mcps-row"><button class="btn primary sm" type="button" data-ms-add ${s.running ? '' : 'disabled'} title="Chạy “claude mcp add” ngay trong app">➕ Thêm vào Claude Code</button>
+            <button class="btn primary sm" type="button" data-ms-codex ${s.running && s.codex && s.codex.installed ? '' : 'disabled'} title="${s.codex && s.codex.installed ? 'Ghi VideoAgent vào ~/.codex/config.toml (mã bí mật đi thẳng vào tệp)' : 'Chưa thấy Codex CLI trên máy'}">➕ ${s.codex && s.codex.added ? 'Cập nhật' : 'Thêm vào'} Codex</button>
             <button class="btn ghost sm" type="button" data-ms-copy ${s.running ? '' : 'disabled'} title="Chép lệnh (có mã bí mật) vào clipboard">📋 Chép lệnh</button>
-            <button class="btn ghost sm" type="button" data-ms-reset title="Tạo mã bí mật mới — Claude Code phải thêm lại">🔑 Đổi mã</button></div>
+            <button class="btn ghost sm" type="button" data-ms-reset title="Tạo mã bí mật mới — app tự cập nhật Claude Code / Codex đã thêm">🔑 Đổi mã</button></div>
           <code class="mcps-cmd" title="Mã bí mật đã che — nút Chép lệnh chép bản đầy đủ">${esc(s.command)}</code>
-          <small class="muted">Sau khi thêm: mở Claude Code, gõ <code>/mcp</code> để thấy <b>videoagent</b>. App phải đang mở thì Claude mới gọi được.</small>
+          <small class="muted">Sau khi thêm: Claude Code gõ <code>/mcp</code>, Codex gõ <code>/mcp</code> (hoặc <code>codex mcp list</code>) để thấy <b>videoagent</b>${s.codex && s.codex.added ? ' · Codex: ✓ đã thêm' : ''}. App phải đang mở thì mới gọi được.</small>
           <label class="mcps-port">Cổng <input type="number" min="1024" max="65535" data-ms-port value="${esc(s.port)}"><button class="btn ghost sm" type="button" data-ms-port-save>Lưu</button></label></section>
         <section><h4>2. Nhóm công cụ được mở</h4>
           ${Object.entries(s.all_groups).map(([k, l]) => `<label class="mcps-grp"><input type="checkbox" data-ms-grp="${k}" ${s.groups.includes(k) ? 'checked' : ''}>
             <span><b>${esc(l)}</b><small>${esc(GROUP_HINT[k] || '')}</small></span></label>`).join('')}
+          <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-full ${s.full ? 'checked' : ''}>
+            <span><b>⚡ Toàn quyền cho Claude / Codex</b><small>Nhóm tốn lượt chạy luôn, không hiện hộp xin duyệt. Đăng bài, quảng cáo, xoá dữ liệu vẫn luôn hỏi. Mọi lời gọi vẫn ghi nhật ký.</small></span></label>
           ${mins ? `<div class="mcps-grant">⏱ Đang cho phép nhóm tốn lượt không hỏi lại — còn ${mins} phút <button class="btn ghost sm" type="button" data-ms-revoke>Huỷ</button></div>` : ''}
           <button class="btn ghost sm mcps-toggle" type="button" data-ms-tools>${M.showTools ? '▴ Ẩn' : '▾ Xem'} ${s.tools.length} công cụ</button>
           ${M.showTools ? `<ul class="mcps-tools">${s.tools.map(t => `<li><code>${esc(t.name)}</code><span class="mcps-tag ${esc(t.group)}">${esc(t.group)}</span><small>${esc(t.desc)}</small></li>`).join('')}</ul>` : ''}</section>
@@ -65,7 +68,7 @@
       <section class="mcps-log"><div class="mcps-row"><h4>Nhật ký Claude gọi app</h4><small class="muted">${s.calls ? `${s.calls} lời gọi trong phiên này` : ''}</small>
           <span class="mcps-sp"></span>${s.log.length ? '<button class="btn ghost sm" type="button" data-ms-clear>Xoá nhật ký</button>' : ''}</div>
         ${s.log.length ? `<table><thead><tr><th>Giờ</th><th>Công cụ</th><th>Nhóm</th><th>Duyệt</th><th>Kết quả</th></tr></thead><tbody>
-          ${s.log.map(l => `<tr class="${l.ok ? '' : 'bad'}"><td>${esc((l.at || '').slice(11))}</td><td><code>${esc(l.tool)}</code><small title="${esc(l.args || '')}">${esc((l.args || '').slice(0, 80))}</small></td>
+          ${s.log.map(l => `<tr class="${l.ok ? '' : 'bad'}"><td>${esc((l.at || '').slice(11))}</td><td><code>${esc(l.tool)}</code>${l.caller ? `<span class="mcps-tag">${esc(l.caller)}</span>` : ''}<small title="${esc(l.args || '')}">${esc((l.args || '').slice(0, 80))}</small></td>
             <td><span class="mcps-tag ${esc(l.group)}">${esc(l.group)}</span></td><td>${esc(APPROVAL[l.approval] || l.approval || '')}</td>
             <td>${l.ok ? `✓ ${esc(l.ms)} ms` : `✗ ${esc(l.error || '')}`}</td></tr>`).join('')}</tbody></table>`
           : '<small class="muted">Chưa có lời gọi nào.</small>'}</section></div>`;
@@ -89,6 +92,21 @@
         if (!apply(await call('mcp_server_set', null, null, groups))) cb.checked = !cb.checked;
       };
     });
+    const full = el.querySelector('[data-ms-full]');
+    if (full) {
+      full.onchange = async () => {
+        if (full.checked && !confirm('Bật Toàn quyền? Claude / Codex sẽ tạo ảnh / video / content, chạy Canvas, workflow, Trợ lý TVC (tốn lượt AI) mà không hỏi bạn.\nĐăng bài, quảng cáo và xoá dữ liệu vẫn luôn hỏi.')) { full.checked = false; return; }
+        const r = apply(await call('mcp_server_set', null, null, null, full.checked));
+        if (!r) { full.checked = !full.checked; return; }
+        toast(r.state.full ? '⚡ Đã bật Toàn quyền cho Claude / Codex' : 'Đã tắt Toàn quyền — tốn lượt lại hỏi duyệt', 'ok');
+      };
+    }
+    on('[data-ms-codex]', async b => {
+      b.disabled = true;
+      const r = apply(await call('mcp_server_add_codex'));
+      b.disabled = false;
+      if (r) toast('Đã thêm VideoAgent vào Codex — mở Codex, gõ /mcp để kiểm tra', 'ok');
+    });
     on('[data-ms-port-save]', async () => apply(await call('mcp_server_set', null, el.querySelector('[data-ms-port]').value, null)));
     on('[data-ms-add]', async b => {
       b.disabled = true;
@@ -98,8 +116,12 @@
     });
     on('[data-ms-copy]', async () => { if (apply(await call('mcp_server_copy'))) toast('Đã chép lệnh — dán vào Terminal để thêm vào Claude Code', 'ok'); });
     on('[data-ms-reset]', async () => {
-      if (!confirm('Tạo mã bí mật mới? Claude Code đang kết nối sẽ phải thêm lại (bấm “Thêm vào Claude Code”).')) return;
-      if (apply(await call('mcp_server_reset_token'))) toast('Đã đổi mã — bấm “Thêm vào Claude Code” để cập nhật', 'ok');
+      if (!confirm('Tạo mã bí mật mới? App tự cập nhật Claude Code / Codex đã thêm; nơi khác phải thêm lại.')) return;
+      const r = apply(await call('mcp_server_reset_token'));
+      if (r) {
+        const up = (r.result && r.result.updated) || [];
+        toast(up.length ? `Đã đổi mã — đã cập nhật ${up.join(', ')}` : 'Đã đổi mã — bấm “Thêm vào…” để kết nối lại', 'ok');
+      }
     });
     on('[data-ms-revoke]', async () => apply(await call('mcp_server_revoke')));
     on('[data-ms-clear]', async () => apply(await call('mcp_server_clear_log')));
@@ -108,6 +130,7 @@
 
   /* ---------------------------------------------------------------- hộp xin duyệt (mọi màn) */
   function queuePending() {
+    if (!canApprove()) return;
     for (const p of (M.st && M.st.pending) || []) if (!M.queue.some(q => q.rid === p.rid)) M.queue.push(p);
     drawApproval();
   }
@@ -124,7 +147,7 @@
     }
     const publish = p.group === 'publish';
     dlg.innerHTML = `<div class="mcps-modal-box ${publish ? 'publish' : ''}">
-      <header><span class="mcps-ic">${publish ? '📣' : '💳'}</span><div><b>Claude Code muốn: <code>${esc(p.tool)}</code></b>
+      <header><span class="mcps-ic">${publish ? '📣' : '💳'}</span><div><b>${esc(p.caller || 'Claude Code')} muốn: <code>${esc(p.tool)}</code></b>
         <small>${esc(p.group_label)} · ${esc((p.at || '').slice(11))}${M.queue.length > 1 ? ` · còn ${M.queue.length - 1} yêu cầu khác` : ''}</small></div></header>
       <pre>${esc(p.summary)}</pre>
       <small class="muted">${publish ? 'Thao tác này đăng / tạo trên Facebook — chỉ chạy khi bạn bấm Cho phép.' : 'Thao tác này dùng lượt / tài khoản AI của bạn.'} Không trả lời trong 5 phút → tự huỷ.</small>
@@ -142,7 +165,11 @@
     });
   }
 
+  // 🌐 Giao diện Web: chỉ Quản trị duyệt được (máy chủ cũng chặn lệnh duyệt của tài khoản khác)
+  const canApprove = () => !window.__VA_USER || !!window.__VA_USER.admin;
+
   async function update(event, data) {
+    if (!canApprove()) return;
     if (event === 'mcp_server_approval' && data && data.rid) {
       if (!M.queue.some(q => q.rid === data.rid)) M.queue.push(data);
       drawApproval();

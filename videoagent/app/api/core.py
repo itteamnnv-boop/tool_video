@@ -81,6 +81,9 @@ class CoreApi:
         self._facebook = FacebookManager()
         from ..facebook_ads import AdsManager
         self._ads = AdsManager(self._facebook)
+        from .. import ad_spend
+
+        ad_spend.bind(self._ads, self._emit)  # 💰 Quản trị duyệt chi → app gửi lệnh bật / đổi ngân sách
         self._posts = PostStore(self._facebook)  # Quản lý bài đăng (lưu + đăng lại)
         # bài lên lịch (app tự đăng) — đăng đúng giờ khi app đang mở; xử lý xong báo giao diện tải lại danh sách
         self._post_scheduler = PostScheduler(self._posts, on_change=lambda: self._emit("posts_changed", {})).start()

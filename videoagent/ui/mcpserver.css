@@ -81,3 +81,5 @@
 .ngk-need{padding:8px 10px;border-radius:9px;background:#2a2412;border:1px solid #7a5a2a;color:#ffd59a;font-size:12.5px}
 .ngk-need a{color:var(--lime)}
 .ngk-url{font-family:var(--mono);font-size:13px;color:var(--lime);word-break:break-all}
+.mcps-full{border-color:var(--orange)}
+.mcps-full b{color:var(--orange)}

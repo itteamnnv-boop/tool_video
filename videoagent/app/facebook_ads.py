@@ -1,7 +1,9 @@
 """Quản lý quảng cáo Facebook (Meta Marketing API) — dùng chung User Access Token với FacebookManager.
 
 Cần thêm quyền ads_read (xem) và ads_management (bật/tắt, đổi ngân sách, tạo quảng cáo) khi tạo token.
-Mọi quảng cáo tạo từ app đều ở trạng thái PAUSED — người dùng tự bật khi đã kiểm tra, tránh tiêu tiền ngoài ý muốn.
+Mọi quảng cáo tạo từ app đều ở trạng thái PAUSED. 💰 Lệnh tiêu tiền (bật quảng cáo, tăng ngân sách) chặn ở _post:
+chỉ chạy trong khối đã duyệt của ad_spend (Quản trị duyệt chi); trần ngân sách/ngày kiểm trước mọi lệnh đặt ngân sách.
+Mọi lệnh ghi lên Meta đều vào nhật ký thao tác (audit).
 """
 import json
 import re
@@ -10,6 +12,7 @@ from datetime import datetime, timedelta
 
 import requests
 
+from . import ad_spend, audit
 from .facebook import RATE, FacebookError, FacebookManager
 
 ADS_PERMISSIONS = ("ads_read", "ads_management")
@@ -76,21 +79,37 @@ class AdsManager:
                 break
         return items
 
-    def _post(self, path: str, **data) -> dict:
+    BUDGET_KEYS = ("daily_budget", "lifetime_budget", "spend_cap", "bid_amount")
+    AUDIT_KEYS = ("status", "daily_budget", "lifetime_budget", "name", "objective", "campaign_id", "adset_id",
+                  "start_time", "end_time", "object_story_id")
+
+    def _post(self, path: str, _cap_ok: bool = False, **data) -> dict:
+        """Lệnh GHI duy nhất lên Meta Marketing API. 💰 Chốt chặn cuối: ACTIVE chỉ khi đã duyệt chi; ngân sách chỉ khi
+        nơi gọi đã kiểm trần (_cap_ok)."""
+        if str(data.get("status") or "").upper() == "ACTIVE" and not ad_spend.approved():
+            raise FacebookError("Bật quảng cáo (tiêu tiền) phải được Quản trị duyệt chi — app không gửi lệnh này")
+        if any(k in data for k in self.BUDGET_KEYS) and not _cap_ok:
+            raise FacebookError("Đặt ngân sách phải qua kiểm trần ngân sách của app — app không gửi lệnh này")
+        detail = {k: data[k] for k in self.AUDIT_KEYS if k in data}
         payload = {k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in data.items()}
         payload["access_token"] = self._token
-        RATE.check(path)
         try:
-            resp = requests.post(f"{self._fb._graph}/{path}", data=payload, timeout=60)
-        except requests.RequestException as exc:
-            raise FacebookError(f"Không kết nối được Facebook: {exc}") from exc
-        RATE.observe(resp, path)
-        try:
-            body = resp.json() if resp.content else {}
-        except ValueError:
-            body = {}
-        if resp.status_code != 200 or "error" in body:
-            RATE.fail(resp, body, path)
+            RATE.check(path)
+            try:
+                resp = requests.post(f"{self._fb._graph}/{path}", data=payload, timeout=60)
+            except requests.RequestException as exc:
+                raise FacebookError(f"Không kết nối được Facebook: {exc}") from exc
+            RATE.observe(resp, path)
+            try:
+                body = resp.json() if resp.content else {}
+            except ValueError:
+                body = {}
+            if resp.status_code != 200 or "error" in body:
+                RATE.fail(resp, body, path)
+        except FacebookError as exc:
+            audit.record("meta_ads_write", path, {**detail, "approved": ad_spend.approved()}, ok=False, error=str(exc))
+            raise
+        audit.record("meta_ads_write", path, {**detail, "approved": ad_spend.approved(), "id": body.get("id")})
         return body
 
     @staticmethod
@@ -205,8 +224,19 @@ class AdsManager:
         status = str(status).upper()
         if status not in STATUSES:
             raise FacebookError("Trạng thái chỉ được ACTIVE hoặc PAUSED")
-        self._post(self._check_id(object_id), status=status)
+        oid = self._check_id(object_id)
+        if status == "ACTIVE" and not ad_spend.approved():  # 💰 bật = tiêu tiền → yêu cầu duyệt chi
+            label = f"Bật quảng cáo {self._name_of(oid)}"
+            return ad_spend.pending_result(ad_spend.request("activate", [oid], label), id=oid)
+        self._post(oid, status=status)
         return {"id": object_id, "status": status}
+
+    def _name_of(self, oid: str) -> str:
+        try:
+            name = self._get(oid, fields="name").get("name")
+        except FacebookError:
+            name = ""
+        return f"“{name}” ({oid})" if name else oid
 
     def set_budget(self, account_id: str, object_id: str, daily_budget) -> dict:
         try:
@@ -215,8 +245,21 @@ class AdsManager:
             raise FacebookError("Ngân sách phải là số") from None
         if amount <= 0:
             raise FacebookError("Ngân sách phải lớn hơn 0")
-        cur = self._currency_of(self._act(account_id))
-        self._post(self._check_id(object_id), daily_budget=int(round(amount * self._factor(cur))))
+        act = self._act(account_id)
+        cur = self._currency_of(act)
+        ad_spend.check_cap(amount, cur)  # 💰 vượt trần → từ chối ngay
+        oid = self._check_id(object_id)
+        if not ad_spend.approved():  # giảm ngân sách chạy ngay; tăng (hoặc không đọc được mức cũ) → yêu cầu duyệt chi
+            try:
+                old = self._money(self._get(oid, fields="daily_budget").get("daily_budget"), cur)
+            except FacebookError:
+                old = None
+            if old is None or amount > old:
+                label = (f"Ngân sách {self._name_of(oid)}: {ad_spend.vnd(old) if old is not None else '?'} → "
+                         f"{ad_spend.vnd(amount)}/ngày")
+                req = ad_spend.request("budget", [oid], label, account_id=act, amount=amount, currency=cur)
+                return ad_spend.pending_result(req, id=oid, daily_budget=amount, currency=cur)
+        self._post(oid, _cap_ok=True, daily_budget=int(round(amount * self._factor(cur))))
         return {"id": object_id, "daily_budget": amount, "currency": cur}
 
     # ------------------------------------------------------------------ tạo quảng cáo từ bài viết của page
@@ -263,7 +306,7 @@ class AdsManager:
                 for r in data.get("data", []) if r.get("id")]
 
     def create_ad_in_adset(self, account_id: str, adset_id: str, post_id: str, status: str = "PAUSED",
-                           confirmed_by: str = "", name: str = "") -> dict:
+                           confirmed_by: str = "", name: str = "", origin: dict | None = None) -> dict:
         """Thêm 1 quảng cáo (bài viết có sẵn của page) vào NHÓM QUẢNG CÁO CÓ SẴN. Mặc định PAUSED;
         ACTIVE (chạy ngay, tiêu tiền) BẮT BUỘC có confirmed_by — người dùng đã duyệt trong app."""
         status = str(status or "PAUSED").upper()
@@ -271,6 +314,7 @@ class AdsManager:
             raise FacebookError("Trạng thái chỉ được ACTIVE hoặc PAUSED")
         if status == "ACTIVE" and not str(confirmed_by or "").strip():
             raise FacebookError("Chạy quảng cáo cần người dùng xác nhận duyệt — chưa có xác nhận nên không tạo")
+        want_run, status = status == "ACTIVE", "PAUSED"  # 💰 luôn tạo tạm dừng; chạy = yêu cầu duyệt chi
         act = self._act(account_id)
         adset_id = self._check_id(adset_id)
         story = str(post_id or "").strip()
@@ -279,7 +323,12 @@ class AdsManager:
         name = (name or "").strip() or f"VideoAgent {datetime.now():%d/%m %H:%M} · {story.split('_')[1]}"
         creative = self._post(f"{act}/adcreatives", name=f"{name} — creative", object_story_id=story)
         ad = self._post(f"{act}/ads", name=name, adset_id=adset_id, creative={"creative_id": creative["id"]}, status=status)
-        return {"ad_id": ad["id"], "creative_id": creative["id"], "adset_id": adset_id, "post_id": story, "status": status}
+        out = {"ad_id": ad["id"], "creative_id": creative["id"], "adset_id": adset_id, "post_id": story, "status": status}
+        if want_run:
+            req = ad_spend.request("activate", [ad["id"]], f"Chạy quảng cáo mới “{name}” trong nhóm {adset_id}",
+                                   account_id=act, origin=origin)
+            out = ad_spend.pending_result(req, **out)
+        return out
 
     def create_boost(self, form: dict) -> dict:
         """Tạo chiến dịch → nhóm quảng cáo → quảng cáo từ 1 bài viết có sẵn.
@@ -290,6 +339,7 @@ class AdsManager:
             raise FacebookError("Trạng thái chỉ được ACTIVE hoặc PAUSED")
         if status == "ACTIVE" and not str(form.get("confirmed_by") or "").strip():
             raise FacebookError("Chạy quảng cáo cần người dùng xác nhận duyệt — chưa có xác nhận nên không tạo")
+        want_run = status == "ACTIVE"
         act = self._act(form.get("account_id"))
         page_id = self._check_id(form.get("page_id"))
         post_id = self._check_id(form.get("post_id"))
@@ -309,6 +359,8 @@ class AdsManager:
         if not countries or any(len(c) != 2 or not c.isalpha() for c in countries):
             raise FacebookError("Quốc gia nhập mã 2 chữ, cách nhau dấu phẩy (VD: VN, US)")
         cur = self._currency_of(act)
+        ad_spend.check_cap(budget, cur)  # 💰 vượt trần → không tạo, kể cả tạm dừng
+        status = "PAUSED"  # 💰 luôn tạo tạm dừng; chạy = yêu cầu duyệt chi (Quản trị duyệt mới bật)
         name = (form.get("name") or "").strip() or f"VideoAgent {datetime.now():%d/%m %H:%M}"
         story_id = post_id if "_" in post_id else f"{page_id}_{post_id}"
 
@@ -323,7 +375,7 @@ class AdsManager:
             targeting["flexible_spec"] = [{"interests": interests}]
 
         now = datetime.now().astimezone()
-        start = now + timedelta(minutes=3 if status == "ACTIVE" else 10)
+        start = now + timedelta(minutes=10)
         if form.get("start_at"):  # lịch chạy: giờ máy (datetime-local) → Meta tự bắt đầu đúng giờ
             try:
                 wanted = datetime.fromisoformat(str(form["start_at"]))
@@ -347,7 +399,7 @@ class AdsManager:
                      "end_time": (start + timedelta(days=days)).isoformat(timespec="seconds")}
             if goal.get("destination_type"):
                 adset["destination_type"] = goal["destination_type"]
-            created["adset_id"] = self._post(f"{act}/adsets", **adset)["id"]
+            created["adset_id"] = self._post(f"{act}/adsets", _cap_ok=True, **adset)["id"]
             creative = self._post(f"{act}/adcreatives", name=f"{name} — creative", object_story_id=story_id)
             created["ad_id"] = self._post(f"{act}/ads", name=f"{name} — quảng cáo", adset_id=created["adset_id"],
                                           creative={"creative_id": creative["id"]}, status=status)["id"]
@@ -357,6 +409,13 @@ class AdsManager:
             except FacebookError:
                 pass
             raise FacebookError(f"{exc} (đã huỷ chiến dịch tạo dở)") from exc
-        return {**created, "name": name, "status": status, "start_time": start.isoformat(timespec="minutes"),
-                "end_time": (start + timedelta(days=days)).isoformat(timespec="minutes"), "currency": cur,
-                "daily_budget": budget, "max_spend": budget * days}
+        out = {**created, "name": name, "status": status, "start_time": start.isoformat(timespec="minutes"),
+               "end_time": (start + timedelta(days=days)).isoformat(timespec="minutes"), "currency": cur,
+               "daily_budget": budget, "max_spend": budget * days}
+        if want_run:
+            label = (f"Chạy quảng cáo “{name}” · {ad_spend.vnd(budget)}/ngày × {days} ngày "
+                     f"(tối đa {ad_spend.vnd(budget * days)})")
+            req = ad_spend.request("activate", [created["campaign_id"], created["adset_id"], created["ad_id"]], label,
+                                   account_id=act, amount=budget, currency=cur, origin=form.get("_origin"))
+            out = ad_spend.pending_result(req, **out)
+        return out

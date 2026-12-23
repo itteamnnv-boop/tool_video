@@ -26,7 +26,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import osutil, users, web_files
+from . import audit, osutil, users, web_files
 from .paths import DATA_DIR, UI_DIR
 from .server import Handler
 
@@ -182,8 +182,17 @@ class WebAccess:
         tmp.replace(STORE / "auth.json")
         self._saved_at = _now()
 
-    def _event(self, kind: str, ip: str = "", detail: str = "") -> None:
+    AUDIT_KIND = {"login": "web_login", "fail": "web_login_fail", "locked": "web_login_locked", "logout": "web_logout",
+                  "kick": "web_logout_kick", "password": "web_password", "start": "web_access_start",
+                  "stop": "web_access_stop"}
+
+    def _event(self, kind: str, ip: str = "", detail: str = "", who: str = "") -> None:
         self._log.appendleft({"at": _iso(_now()), "kind": kind, "ip": ip, "detail": detail[:160]})
+        from . import audit  # 📜 nhật ký ra tệp (bộ nhớ chỉ giữ 200 dòng cho màn Giao diện Web)
+
+        name = who or (detail.split(" · ")[0].split(":")[0].strip() if kind in ("login", "fail", "locked") else "")
+        audit.record(self.AUDIT_KIND.get(kind, f"web_{kind}"), "", {"detail": detail[:160]} if detail else None,
+                     ok=kind not in ("fail", "locked"), who_name=name, via="web" if name else "", ip=ip)
         try:
             self.api._emit("web_access_changed", {"kind": kind})
         except Exception:  # noqa: BLE001
@@ -295,7 +304,7 @@ class WebAccess:
             if rec is not None:
                 self._save()
         if rec is not None:
-            self._event("logout", rec.get("ip", ""))
+            self._event("logout", rec.get("ip", ""), who=rec.get("user", ""))
 
     def logout_id(self, sid: str = "") -> int:
         """sid = 12 ký tự đầu mã băm phiên (giao diện chỉ thấy cái này); "" → đăng xuất mọi thiết bị."""
@@ -599,6 +608,12 @@ def make_handler(web: WebAccess):
             body = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
+            if len(body) > 2048 and self._gzip_ok():  # ⚡ kết quả RPC lớn (danh sách, bảng Canvas…) → nén khi gửi qua mạng
+                import gzip
+
+                body = gzip.compress(body, 5)
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             if cookie is not None:
@@ -684,10 +699,13 @@ def make_handler(web: WebAccess):
             return super().do_GET()
 
         def _index(self) -> None:
+            from .server import versioned
+
             html = (UI_DIR / "index.html").read_text("utf-8")
             html = html.replace('<script src="app.js"></script>',
                                 '<script src="webshim.js"></script>\n<script src="app.js"></script>', 1)
             html = html.replace("</head>", '<link rel="stylesheet" href="web.css">\n</head>', 1)
+            html = versioned(html)  # ⚡ js / css gắn phiên bản → trình duyệt giữ lại khi F5
             self._send_bytes(html.encode("utf-8"), "text/html; charset=utf-8")
 
         def _web_file(self, qs: dict) -> None:
@@ -801,11 +819,15 @@ def make_handler(web: WebAccess):
             if reason and name in QUIET_ADMIN_BOOT:
                 return self._json({"ok": True, "result": None})
             if reason:
+                if not users.is_read(name):  # 📜 lệnh ghi bị từ chối quyền cũng vào nhật ký
+                    audit.record(name, "", audit.call_detail(name, args, {}), ok=False, error=f"Bị từ chối: {reason}",
+                                 who_name=u["username"], via="web", ip=self._ip())
                 return self._json({"ok": True, "result": {"ok": False, "error": reason, "denied": True}})
             args = strip_masked(args)
             osutil._ctx.web, osutil._ctx.skipped, osutil._ctx.offers = True, None, []
             osutil._ctx.picked = picked
             users.set_current(u)  # tác vụ / bài đăng tạo trong lệnh này mang tên người dùng
+            audit._ctx.ip = self._ip()
             try:
                 result = getattr(api, name)(*args)
             except osutil.NeedPick as need:  # lệnh cần chọn tệp → trình duyệt mở hộp chọn tệp rồi gọi lại
@@ -826,6 +848,7 @@ def make_handler(web: WebAccess):
                     except Exception as exc:  # noqa: BLE001
                         ferr = str(exc)
                 users.set_current(None)
+                audit._ctx.ip = ""
             if name in users.SPEND and not (isinstance(result, dict) and result.get("ok") is False):
                 users.store().record(u["username"])  # 1 lượt
             if name == "system_progress":

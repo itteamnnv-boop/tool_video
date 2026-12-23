@@ -965,8 +965,8 @@ class AdRequests:
                     self.ads.set_status(o["target"], "PAUSED")
                     o["result"] = "Đã tắt"
                 elif o["type"] in ("activate_adset", "activate_ad"):
-                    self.ads.set_status(o["target"], "ACTIVE")
-                    o["result"] = "Đã bật"
+                    res = self.ads.set_status(o["target"], "ACTIVE")
+                    o["result"] = "Chờ Quản trị duyệt chi" if res.get("pending_spend") else "Đã bật"
                 elif o["type"] == "create_ad":
                     act = o.get("account") if o.get("account") not in (None, "", ALL_ACCOUNTS) else account
                     if act in ("", ALL_ACCOUNTS):
@@ -974,7 +974,9 @@ class AdRequests:
                     res = self.ads.create_ad_in_adset(act, o["target"], o["post_id"],
                                                       status="ACTIVE" if o.get("run") else "PAUSED",
                                                       confirmed_by=by if o.get("run") else "")
-                    o["result"] = f"Đã tạo quảng cáo {res['ad_id']} ({'đang chạy' if o.get('run') else 'tạm dừng'})"
+                    o["result"] = f"Đã tạo quảng cáo {res['ad_id']} (" + (
+                        "tạm dừng — chờ Quản trị duyệt chi" if res.get("pending_spend") else
+                        "đang chạy" if o.get("run") else "tạm dừng") + ")"
                     o["created_ad"] = res["ad_id"]
                 o["state"], o["done_at"], o["by"] = "done", now(), by
             except FacebookError as exc:
@@ -1003,6 +1005,10 @@ class AdRequests:
         for o in done:
             m = re.findall(r"“([^”]*)”", o["label"])
             name = m[-1] if m else ""
+            if "duyệt chi" in (o.get("result") or ""):  # 💰 chưa bật — đang chờ Quản trị duyệt chi
+                parts.append(f"gửi duyệt chi để bật {('nhóm ' + name) if name else 'quảng cáo'}"
+                             if o["type"] != "create_ad" else f"lên nhóm {name} (tạm dừng, chờ duyệt chi)")
+                continue
             parts.append({"pause_ad": f"tắt bài trong nhóm {name}" if name else "tắt bài",
                           "pause_adset": f"tắt nhóm {name}", "activate_adset": f"bật lại nhóm {name}",
                           "activate_ad": "bật lại quảng cáo",

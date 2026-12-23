@@ -491,7 +491,7 @@ def _wait_for_video(page, before: set, timeout_s: int, check_cancel, on_progress
                 stable_src, stable_since = src, time.time()
             elif (pct is None and time.time() - stable_since > 4) or time.time() - stable_since > 30:
                 return src
-        page.wait_for_timeout(2500)
+        page.wait_for_timeout(1000)  # ⚡ nhịp kiểm 1 giây (ngưỡng "video đứng yên" vẫn 4 giây ở trên)
     raise LLMError("Grok Imagine chưa tạo xong video (hết thời gian chờ)")
 
 
@@ -527,16 +527,16 @@ def _http_download(ctx, page, src: str, tries: int = 4) -> bytes:
     headers = {"Referer": "https://grok.com/", "User-Agent": page.evaluate("navigator.userAgent")}
     if cookies:
         headers["Cookie"] = cookies
-    data, err = b"", None
+    data, err = bytearray(), None  # ⚡ ghép bytearray (bytes += chunk chép lại cả video mỗi MB)
     for _ in range(tries):
         req = urllib.request.Request(src, headers={**headers, **({"Range": f"bytes={len(data)}-"} if data else {})})
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 if data and resp.status != 206:  # máy chủ không hỗ trợ tải nối tiếp → tải lại từ đầu
-                    data = b""
+                    data = bytearray()
                 while chunk := resp.read(1 << 20):
                     data += chunk
-            return data
+            return bytes(data)
         except urllib.error.HTTPError as exc:
             if exc.code < 500 and exc.code != 429:
                 raise OSError(str(exc)) from exc  # 403 / 404: thử lại vô ích

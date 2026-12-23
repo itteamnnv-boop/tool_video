@@ -63,12 +63,15 @@ class TvcAssistant:
         """Claude Code + skill đã cài chưa (không gọi model)."""
         from .tvc_claude import native_claude
 
+        import importlib.util
+
+        # ⚡ chỉ tìm vị trí gói, không nạp SDK (nạp lần đầu mất ~1 giây — màn Trợ lý TVC mở chậm)
         try:
-            import claude_agent_sdk
-            sdk = True
-            bundled = Path(claude_agent_sdk.__file__).parent / "_bundled" / "claude.exe"
-        except ImportError:
-            sdk, bundled = False, None
+            spec = importlib.util.find_spec("claude_agent_sdk")
+        except (ImportError, ValueError):
+            spec = None
+        sdk = bool(spec and spec.origin)
+        bundled = Path(spec.origin).parent / "_bundled" / "claude.exe" if sdk else None
         # SDK chỉ chạy claude.exe (không chạy claude.cmd của bản npm): native của bạn → bản đi kèm SDK
         claude = native_claude() or (str(bundled) if bundled is not None and bundled.is_file() else "")
         skills = {n: (self.skills_dir() / n / "SKILL.md").is_file() for n in SKILL_NAMES}

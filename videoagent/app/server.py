@@ -1,4 +1,5 @@
 """HTTP server nội bộ (127.0.0.1): phục vụ giao diện, file video (hỗ trợ Range để tua) và xem trước template."""
+import gzip
 import logging
 import mimetypes
 import re
@@ -26,6 +27,33 @@ SAMPLE_SCENE = {
 }
 
 
+# ⚡ giao diện: js / css / html nén gzip (nhớ bản nén theo mtime) — 1,7 MB → ~0,5 MB mỗi lần tải trang
+GZIP_EXT = (".html", ".css", ".js", ".json", ".svg")
+_GZ: dict[str, tuple[tuple, bytes]] = {}
+_GZ_LOCK = threading.Lock()
+_ASSET_RE = re.compile(r'(<(?:script|link)\b[^>]*?\b(?:src|href)=")([\w./-]+\.(?:js|css))(")')
+
+
+def _gzipped(path: Path, st) -> bytes:
+    key = (st.st_mtime_ns, st.st_size)
+    with _GZ_LOCK:
+        hit = _GZ.get(str(path))
+    if hit and hit[0] == key:
+        return hit[1]
+    data = gzip.compress(path.read_bytes(), 6)
+    with _GZ_LOCK:
+        _GZ[str(path)] = (key, data)
+    return data
+
+
+def versioned(html: str) -> str:
+    """⚡ js / css của giao diện gắn ?v=<phiên bản app> → trình duyệt giữ lại (không tải lại khi F5); lên bản mới là đổi
+    URL → tải bản mới ngay. index.html luôn no-store."""
+    from . import __version__
+
+    return _ASSET_RE.sub(lambda m: f"{m.group(1)}{m.group(2)}?v={__version__}{m.group(3)}", html)
+
+
 def preview_html(template_id: str, aspect: str) -> str | None:
     template = registry.get(template_id)
     if template is None:
@@ -49,6 +77,8 @@ class Handler(BaseHTTPRequestHandler):
             mark_host(True)
         parts = urlsplit(self.path)
         path = unquote(parts.path)
+        if path in ("/", "/index.html"):  # ⚡ js / css gắn phiên bản → trình duyệt giữ lại
+            return self._send_bytes(versioned((UI_DIR / "index.html").read_text("utf-8")).encode("utf-8"), TYPES[".html"])
         if path.startswith("/tpl/") and "/asset/" in path:
             template_id, name = path[len("/tpl/"):].split("/asset/", 1)
             template = registry.get(template_id)
@@ -120,19 +150,45 @@ class Handler(BaseHTTPRequestHandler):
             thumb = make_thumb(target, int(size))
             if thumb is not None:
                 return self._send_file(thumb, cache=True)
-        self._send_file(target)
+        # ⚡ js / css của giao diện có ?v=<phiên bản> → cho giữ lâu (URL đổi theo bản app)
+        self._send_file(target, cache=base == UI_DIR.resolve() and "v" in parse_qs(parts.query)
+                        and target.suffix.lower() in (".js", ".css"))
+
+    def _gzip_ok(self) -> bool:
+        return "gzip" in self.headers.get("Accept-Encoding", "").lower()
 
     def _send_bytes(self, body: bytes, ctype: str) -> None:
         self.send_response(200)
         self.send_header("Content-Type", ctype)
+        if len(body) > 1024 and self._gzip_ok() and ctype.split(";")[0] in ("text/html", "application/json"):
+            body = gzip.compress(body, 6)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
     def _send_file(self, path: Path, cache: bool = False) -> None:
-        size = path.stat().st_size
+        st = path.stat()
+        size = st.st_size
         ctype = TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        # ⚡ tệp chữ của giao diện (js / css / html…) → gửi bản nén gzip khi trình duyệt nhận được (không áp cho Range)
+        if (size > 1024 and path.suffix.lower() in GZIP_EXT and not self.headers.get("Range") and self._gzip_ok()
+                and path.resolve().is_relative_to(UI_DIR.resolve())):
+            body = _gzipped(path, st)
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "public, max-age=31536000, immutable" if cache else "no-store")
+            self.end_headers()
+            try:
+                self.wfile.write(body)
+            except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                pass
+            return
         start, end, status = 0, size - 1, 200
         match = re.match(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
         if match and size:
