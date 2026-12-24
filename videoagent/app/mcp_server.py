@@ -14,6 +14,9 @@
   khẩu, người dùng, license, cổng MCP / web, cửa sổ chọn tệp…) luôn bị chặn.
 - Gọi đúng API của app (khoá màn hình vẫn có hiệu lực). Kết quả trả Claude được lọc bỏ token / cookie / secret.
 - Nhật ký mọi lời gọi: DATA_DIR/mcp_server/log.jsonl.
+- 🌍 Máy khác (VD máy cá nhân của Quản trị) nối qua ngrok: Quản trị bật "Cho nối qua ngrok" → Giao diện Web chuyển tiếp
+  https://<ngrok>/mcp → 127.0.0.1:<cổng>/mcp (web_access.py); vẫn bắt buộc đúng mã bí mật. Quản trị lấy lệnh có mã bằng
+  nút "🔑 Lấy lệnh kết nối" (nhập lại mật khẩu, ghi Nhật ký thao tác).
 """
 from __future__ import annotations
 
@@ -86,12 +89,14 @@ def caller_of(ctx) -> str:
         ua = str((ctx.headers or {}).get("user-agent") or "")
     except Exception:  # noqa: BLE001
         pass
+    remote = ""
+    try:  # 🌍 Giao diện Web chuyển tiếp từ ngrok gắn kèm địa chỉ người gọi (chỉ để hiển thị)
+        remote = str((ctx.headers or {}).get("x-va-remote") or "")[:64]
+    except Exception:  # noqa: BLE001
+        pass
     low = f"{name} {ua}".lower()
-    if "codex" in low:
-        return "Codex"
-    if "claude" in low:
-        return "Claude Code"
-    return name[:40] or "MCP"
+    who = "Codex" if "codex" in low else "Claude Code" if "claude" in low else (name[:40] or "MCP")
+    return f"{who} · qua Internet ({remote})" if remote else who
 
 
 def codex_config_path():
@@ -184,6 +189,17 @@ class AppMcpServer:
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port()}/mcp"
 
+    # ------------------------------------------------------------------ 🌍 nối từ máy khác qua ngrok
+    def remote(self) -> bool:
+        """Quản trị cho phép Claude Code / Codex ở máy khác nối qua đường ngrok của Giao diện Web (/mcp)."""
+        return bool(self.settings.get("mcp_server_remote"))
+
+    def remote_url(self) -> str:
+        """https://<tên ngrok>/mcp khi ngrok đang chạy ('' nếu chưa có đường ngrok)."""
+        ng = getattr(self.api, "_ngrok_obj", None)
+        pub = str(getattr(ng, "url", "") or "") if ng is not None and ng.running() else ""
+        return f"{pub.rstrip('/')}/mcp" if pub.startswith("https://") else ""
+
     def groups(self) -> list[str]:
         g = self.settings.get("mcp_server_groups")
         return [x for x in (g if isinstance(g, list) else list(GROUPS)) if x in GROUPS]
@@ -223,10 +239,14 @@ class AppMcpServer:
                 pass
         return {"updated": notes}
 
-    def command(self, masked: bool = True) -> list[str]:
+    def command(self, masked: bool = True, url: str = "") -> list[str]:
         tok = "••••••••" if masked else self._token()
-        return ["claude", "mcp", "add", "--scope", "user", "--transport", "http", "videoagent", self.url(),
+        return ["claude", "mcp", "add", "--scope", "user", "--transport", "http", "videoagent", url or self.url(),
                 "--header", f"Authorization: Bearer {tok}"]
+
+    @staticmethod
+    def shell(cmd: list[str]) -> str:
+        return " ".join(f'"{c}"' if " " in c else c for c in cmd)
 
     # ------------------------------------------------------------------ chạy / dừng
     def running(self) -> bool:
@@ -239,6 +259,8 @@ class AppMcpServer:
                 "full": bool(self.settings.get("mcp_server_full")), "codex": self.codex_state(),
                 "port": self.port(), "groups": self.groups(), "all_groups": GROUPS, "error": self._error,
                 "command": " ".join(self.command(masked=True)), "pending": pending, "calls": self.calls,
+                "remote": self.remote(), "remote_url": self.remote_url(),
+                "remote_command": self.shell(self.command(True, self.remote_url())) if self.remote_url() else "",
                 "grant_left": max(0, int(self._grant_until - time.time())), "tools": self.tool_list(),
                 "log": self.log(40)}
 
@@ -288,8 +310,11 @@ class AppMcpServer:
         self._server = self._thread = None
         self._deny_all("Cổng MCP đã tắt")
 
-    def set(self, on: bool | None = None, port=None, groups: list | None = None, full: bool | None = None) -> dict:
+    def set(self, on: bool | None = None, port=None, groups: list | None = None, full: bool | None = None,
+            remote: bool | None = None) -> dict:
         patch = {}
+        if remote is not None:
+            patch["mcp_server_remote"] = bool(remote)  # 🌍 cho nối qua ngrok (/mcp của Giao diện Web)
         if full is not None:
             patch["mcp_server_full"] = bool(full)  # ⚡ Toàn quyền: nhóm tốn lượt không hỏi
         if port is not None and str(port) != "":
@@ -377,7 +402,7 @@ class AppMcpServer:
 
     def copy_command(self) -> dict:
         """Chép lệnh kết nối (có mã bí mật) thẳng vào clipboard của máy."""
-        cmd = " ".join(f'"{c}"' if " " in c else c for c in self.command(masked=False))
+        cmd = self.shell(self.command(masked=False))
         if os.name == "nt":
             p = subprocess.run(["clip"], input=cmd.encode("utf-16-le"), creationflags=NOWIN)
         elif shutil.which("pbcopy"):

@@ -54,6 +54,13 @@ BLOCK_MSG = "Chức năng này chỉ dùng được trong cửa sổ app trên m
 OPEN_NOTE = "Mở thư mục / tệp chỉ làm được trên máy chạy app"
 # lệnh khởi động chỉ dành Quản trị mà app gọi khi mở → tài khoản thường: bỏ qua êm (không báo từ chối)
 QUIET_ADMIN_BOOT = {"setup_check_bg", "mcp_server_boot"}
+# 🌍 /mcp: chuyển tiếp Claude Code / Codex ở máy khác (qua ngrok) → cổng MCP 127.0.0.1 của app (mã bí mật do cổng MCP kiểm)
+MCP_PATH = "/mcp"
+MCP_MAX_BODY = 16 * 1024 ** 2
+MCP_MAX_FAILS, MCP_LOCK_SECS = 10, 900  # sai mã 10 lần / 1 địa chỉ → khoá 15 phút
+MCP_FWD = ("authorization", "content-type", "accept", "mcp-session-id", "mcp-protocol-version", "last-event-id",
+           "user-agent")
+MCP_HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "date", "server"}
 
 
 class WebAccessError(Exception):
@@ -151,6 +158,7 @@ class WebAccess:
         self._error = ""
         self._clients: list[queue.Queue] = []
         self._fails: dict[str, list] = {}
+        self._mcp_fails: dict[str, list] = {}  # 🌍 /mcp sai mã bí mật theo địa chỉ: [số lần, khoá đến]
         self._ip_locks: dict[str, threading.Lock] = {}  # đăng nhập: mỗi IP 1 lượt kiểm mật khẩu 1 lúc
         self._log = deque(maxlen=200)
         self._qr: dict[str, str] = {}
@@ -674,6 +682,8 @@ def make_handler(web: WebAccess):
         # ---- GET
         def do_GET(self) -> None:  # noqa: N802
             path = unquote(urlsplit(self.path).path)
+            if path == MCP_PATH:
+                return self._mcp_proxy("GET")
             if path == "/login":
                 return self._send_file(UI_DIR / "weblogin.html")
             if path == "/favicon.ico":
@@ -765,6 +775,8 @@ def make_handler(web: WebAccess):
         def do_POST(self) -> None:  # noqa: N802
             parts = urlsplit(self.path)
             path = unquote(parts.path)
+            if path == MCP_PATH:  # Claude Code / Codex: không có phiên web, xác thực bằng mã bí mật MCP
+                return self._mcp_proxy("POST")
             if not self._same_origin():
                 self._drain()
                 return self._json({"ok": False, "error": "Yêu cầu không hợp lệ"}, 403)
@@ -892,6 +904,105 @@ def make_handler(web: WebAccess):
                 target.unlink(missing_ok=True)
                 return self._json({"ok": False, "error": "Tải lên bị ngắt"}, 400)
             return self._json({"ok": True, "path": str(target)})
+
+        def do_DELETE(self) -> None:  # noqa: N802 — MCP: đóng phiên
+            if unquote(urlsplit(self.path).path) == MCP_PATH:
+                return self._mcp_proxy("DELETE")
+            self._drain()
+            return self._json({"ok": False, "error": "Không có"}, 404)
+
+        # ---- 🌍 /mcp → cổng MCP của app
+        def _mcp_req_body(self) -> bytes | None:
+            if "chunked" in self.headers.get("Transfer-Encoding", "").lower():
+                out = bytearray()
+                while True:
+                    line = self.rfile.readline(1024)
+                    try:
+                        size = int(line.split(b";")[0].strip() or b"0", 16)
+                    except ValueError:
+                        return None
+                    if size == 0:
+                        while self.rfile.readline(1024) not in (b"\r\n", b"\n", b""):
+                            pass
+                        return bytes(out)
+                    if len(out) + size > MCP_MAX_BODY:
+                        return None
+                    out += self.rfile.read(size)
+                    self.rfile.readline(8)
+            return self._body(MCP_MAX_BODY)
+
+        def _mcp_proxy(self, method: str) -> None:
+            import http.client
+
+            mcps = getattr(web.api, "_mcp_server_obj", None)
+            ip = self._ip()
+            if mcps is None or not mcps.remote() or not mcps.running():
+                self._drain()
+                why = ("Quản trị chưa bật “Cho nối qua ngrok” ở Kết nối MCP" if mcps is None or not mcps.remote()
+                       else "Cổng MCP của app đang tắt")
+                return self._json({"error": why}, 404 if mcps is None or not mcps.remote() else 503)
+            with web._lock:
+                rec = web._mcp_fails.get(ip)
+                wait = int(rec[1] - _now()) + 1 if rec and rec[1] > _now() else 0
+            if wait:
+                self._drain()
+                self._xh = [("Retry-After", str(wait))]
+                return self._json({"error": "Sai mã quá nhiều lần — tạm khoá"}, 429)
+            body = b""
+            if method == "POST":
+                body = self._mcp_req_body()
+                if body is None:
+                    self.close_connection = True
+                    return self._json({"error": "Dữ liệu quá lớn"}, 413)
+            headers = {k: self.headers[k] for k in MCP_FWD if self.headers.get(k)}
+            if self._via_tunnel():
+                headers["x-va-remote"] = ip.replace(" · Internet", "")
+            query = urlsplit(self.path).query
+            conn = http.client.HTTPConnection("127.0.0.1", mcps.port(), timeout=600)
+            try:
+                conn.request(method, MCP_PATH + (f"?{query}" if query else ""), body=body or None, headers=headers)
+                resp = conn.getresponse()
+            except OSError as exc:
+                conn.close()
+                return self._json({"error": f"Không nối được cổng MCP của app: {exc}"}, 502)
+            try:
+                with web._lock:
+                    if resp.status == 401:
+                        rec = web._mcp_fails.setdefault(ip, [0, 0.0])
+                        rec[0] += 1
+                        if rec[0] >= MCP_MAX_FAILS:
+                            rec[:] = [0, _now() + MCP_LOCK_SECS]
+                            log.warning("MCP qua web: %s sai mã %s lần — khoá %s giây", ip, MCP_MAX_FAILS, MCP_LOCK_SECS)
+                    elif resp.status < 400:
+                        web._mcp_fails.pop(ip, None)
+                length = resp.getheader("Content-Length")
+                self.send_response(resp.status)
+                for k, v in resp.getheaders():
+                    if k.lower() not in MCP_HOP:
+                        self.send_header(k, v)
+                if length is not None:
+                    data = resp.read()
+                    self.send_header("Content-Length", str(len(data)))
+                    self.end_headers()
+                    if data:
+                        self.wfile.write(data)
+                    return
+                # luồng sự kiện (text/event-stream): chuyển tiếp từng mẩu ngay khi có, đóng kết nối là hết luồng
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                while True:
+                    chunk = resp.read1(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (OSError, http.client.HTTPException):
+                self.close_connection = True  # Claude ngắt / hết giờ chờ → bỏ
+            finally:
+                conn.close()
 
         def do_HEAD(self) -> None:  # noqa: N802
             self.send_error(405)

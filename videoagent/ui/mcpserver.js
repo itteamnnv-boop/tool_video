@@ -14,6 +14,7 @@
     spend: 'tạo ảnh / video / content, chạy Canvas / workflow / Trợ lý TVC — hiện hộp xin duyệt (bật Toàn quyền: chạy luôn)',
     publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG), xoá / dọn dữ liệu — luôn xin duyệt từng lần',
   };
+  const WEB = !!window.__VA_WEB;  // 🌐 đang dùng qua Giao diện Web (máy khác) — nút "Thêm vào Claude Code" chạy trên máy chủ, không dùng được
   const APPROVAL = { auto: 'tự cho phép', full: '⚡ toàn quyền', grant: 'cho phép 1 giờ', user: 'bạn duyệt', denied: 'bị từ chối', blocked: 'bị chặn' };
 
   async function call(name, ...args) {
@@ -43,18 +44,22 @@
     const mins = Math.ceil((s.grant_left || 0) / 60);
     el.innerHTML = `<div class="mcps">
       <header><span class="mcps-ic">🔌</span><div><h3>Cho Claude / Codex điều khiển app</h3>
-        <small class="muted">Claude Code và Codex kết nối vào app qua MCP — chỉ trên máy này (127.0.0.1), có mã bí mật riêng. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; đăng bài, quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video và đăng bài luôn chờ bạn duyệt.'}</small></div>
+        <small class="muted">Claude Code và Codex kết nối vào app qua MCP, có mã bí mật riêng — ${s.remote ? '🌍 máy chủ và máy khác qua ngrok' : 'chỉ trên máy chủ (127.0.0.1)'}. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; đăng bài, quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video và đăng bài luôn chờ bạn duyệt.'}</small></div>
         <span class="mcps-sp"></span><span class="mcps-pill ${cls}"><i></i>${esc(label)}</span>
         <label class="mcps-switch" title="Bật / tắt cổng MCP"><input type="checkbox" data-ms-on ${s.on ? 'checked' : ''}><i></i></label></header>
       ${s.error ? `<div class="mcps-err">⚠ ${esc(s.error)}</div>` : ''}
       <div class="mcps-grid">
         <section><h4>1. Kết nối Claude Code / Codex</h4>
-          <div class="mcps-row"><button class="btn primary sm" type="button" data-ms-add ${s.running ? '' : 'disabled'} title="Chạy “claude mcp add” ngay trong app">➕ Thêm vào Claude Code</button>
+          ${WEB ? `<div class="mcps-row"><button class="btn primary sm" type="button" data-ms-reveal ${s.running ? '' : 'disabled'} title="Nhập lại mật khẩu Quản trị → hiện lệnh có mã bí mật để dán vào Terminal trên máy bạn">🔑 Lấy lệnh kết nối</button>
+            <button class="btn ghost sm" type="button" data-ms-reset title="Tạo mã bí mật mới — mọi máy đã nối phải thêm lại">♻ Đổi mã</button></div>`
+          : `<div class="mcps-row"><button class="btn primary sm" type="button" data-ms-add ${s.running ? '' : 'disabled'} title="Chạy “claude mcp add” ngay trong app">➕ Thêm vào Claude Code</button>
             <button class="btn primary sm" type="button" data-ms-codex ${s.running && s.codex && s.codex.installed ? '' : 'disabled'} title="${s.codex && s.codex.installed ? 'Ghi VideoAgent vào ~/.codex/config.toml (mã bí mật đi thẳng vào tệp)' : 'Chưa thấy Codex CLI trên máy'}">➕ ${s.codex && s.codex.added ? 'Cập nhật' : 'Thêm vào'} Codex</button>
             <button class="btn ghost sm" type="button" data-ms-copy ${s.running ? '' : 'disabled'} title="Chép lệnh (có mã bí mật) vào clipboard">📋 Chép lệnh</button>
-            <button class="btn ghost sm" type="button" data-ms-reset title="Tạo mã bí mật mới — app tự cập nhật Claude Code / Codex đã thêm">🔑 Đổi mã</button></div>
-          <code class="mcps-cmd" title="Mã bí mật đã che — nút Chép lệnh chép bản đầy đủ">${esc(s.command)}</code>
-          <small class="muted">Sau khi thêm: Claude Code gõ <code>/mcp</code>, Codex gõ <code>/mcp</code> (hoặc <code>codex mcp list</code>) để thấy <b>videoagent</b>${s.codex && s.codex.added ? ' · Codex: ✓ đã thêm' : ''}. App phải đang mở thì mới gọi được.</small>
+            <button class="btn ghost sm" type="button" data-ms-reset title="Tạo mã bí mật mới — app tự cập nhật Claude Code / Codex đã thêm">🔑 Đổi mã</button></div>`}
+          <code class="mcps-cmd" title="Mã bí mật đã che">${esc(WEB && s.remote_command ? s.remote_command : s.command)}</code>
+          <small class="muted">${WEB ? (s.remote_url ? 'Dán lệnh vào Terminal trên máy bạn (đã cài Claude Code), rồi gõ <code>/mcp</code> để thấy <b>videoagent</b>.' : 'Để nối từ máy bạn: bật “Cho nối qua ngrok” bên dưới và bật ngrok ở cửa sổ app trên máy chủ.') : `Sau khi thêm: Claude Code gõ <code>/mcp</code>, Codex gõ <code>/mcp</code> (hoặc <code>codex mcp list</code>) để thấy <b>videoagent</b>${s.codex && s.codex.added ? ' · Codex: ✓ đã thêm' : ''}.`} App phải đang mở thì mới gọi được.</small>
+          <label class="mcps-grp mcps-remote"><input type="checkbox" data-ms-remote ${s.remote ? 'checked' : ''}>
+            <span><b>🌍 Cho nối từ máy khác qua ngrok</b><small>${s.remote ? (s.remote_url ? `Địa chỉ: <code>${esc(s.remote_url)}</code> — vẫn bắt buộc đúng mã bí mật; sai mã nhiều lần → khoá địa chỉ đó 15 phút.` : '⚠ Chưa có đường ngrok — bật ngrok ở cửa sổ app trên máy chủ (Giao diện Web → ngrok).') : 'Claude Code / Codex trên máy cá nhân nối vào app trên máy chủ qua link ngrok của Giao diện Web (đường /mcp).'}</small></span></label>
           <label class="mcps-port">Cổng <input type="number" min="1024" max="65535" data-ms-port value="${esc(s.port)}"><button class="btn ghost sm" type="button" data-ms-port-save>Lưu</button></label></section>
         <section><h4>2. Nhóm công cụ được mở</h4>
           ${Object.entries(s.all_groups).map(([k, l]) => `<label class="mcps-grp"><input type="checkbox" data-ms-grp="${k}" ${s.groups.includes(k) ? 'checked' : ''}>
@@ -123,9 +128,60 @@
         toast(up.length ? `Đã đổi mã — đã cập nhật ${up.join(', ')}` : 'Đã đổi mã — bấm “Thêm vào…” để kết nối lại', 'ok');
       }
     });
+    const remote = el.querySelector('[data-ms-remote]');
+    if (remote) {
+      remote.onchange = async () => {
+        if (remote.checked && !confirm('Cho Claude Code / Codex ở máy khác nối vào app qua link ngrok?\nAi có lệnh kết nối (mã bí mật) đều điều khiển được app — chỉ dán lệnh trên máy của bạn.')) { remote.checked = false; return; }
+        const r = apply(await call('mcp_server_set', null, null, null, null, remote.checked));
+        if (!r) { remote.checked = !remote.checked; return; }
+        toast(r.state.remote ? '🌍 Đã cho nối qua ngrok' : 'Đã tắt nối qua ngrok', 'ok');
+      };
+    }
+    on('[data-ms-reveal]', () => reveal());
     on('[data-ms-revoke]', async () => apply(await call('mcp_server_revoke')));
     on('[data-ms-clear]', async () => apply(await call('mcp_server_clear_log')));
     on('[data-ms-tools]', () => { M.showTools = !M.showTools; render(); });
+  }
+
+  /* ---------------------------------------------------------------- 🔑 lấy lệnh kết nối (Giao diện Web, Quản trị) */
+  function reveal() {
+    const dlg = document.createElement('div');
+    dlg.className = 'mcps-modal';
+    dlg.innerHTML = `<form class="mcps-modal-box" autocomplete="off"><header><span class="mcps-ic">🔑</span><div><b>Lấy lệnh kết nối MCP</b>
+        <small>Nhập lại mật khẩu tài khoản Quản trị của bạn</small></div></header>
+      <input type="password" class="mcps-pw" data-rv-pw placeholder="Mật khẩu" autocomplete="current-password">
+      <div data-rv-out></div>
+      <footer><span class="mcps-sp"></span><button class="btn ghost sm" type="button" data-rv-close>Đóng</button>
+        <button class="btn primary sm" type="submit" data-rv-go>Hiện lệnh</button></footer></form>`;
+    document.body.appendChild(dlg);
+    const form = dlg.querySelector('form');
+    const pw = dlg.querySelector('[data-rv-pw]');
+    const close = () => dlg.remove();
+    dlg.querySelector('[data-rv-close]').onclick = close;
+    pw.focus();
+    form.onsubmit = async ev => {
+      ev.preventDefault();
+      const r = await call('mcp_server_reveal_token', pw.value);
+      pw.value = '';
+      if (!r) return;
+      pw.remove();
+      dlg.querySelector('[data-rv-go]').remove();
+      const out = dlg.querySelector('[data-rv-out]');
+      out.innerHTML = `${r.note ? `<div class="mcps-err">⚠ ${esc(r.note)}</div>` : ''}
+        <textarea class="mcps-reveal" readonly rows="4" data-rv-cmd></textarea>
+        <small class="muted">Đã từng thêm <b>videoagent</b> trên máy bạn? Chạy trước <code>claude mcp remove --scope user videoagent</code>.
+          Dán lệnh vào Terminal trên máy bạn (đã cài Claude Code) rồi gõ <code>/mcp</code>. Lệnh có mã bí mật cho quyền điều khiển app —
+          không gửi cho người khác; lỡ lộ → bấm “Đổi mã”. Đóng hộp này là lệnh biến mất.</small>
+        <div class="mcps-row"><button class="btn primary sm" type="button" data-rv-copy>📋 Chép</button></div>`;
+      const ta = out.querySelector('[data-rv-cmd]');
+      ta.value = r.command;
+      ta.select();
+      out.querySelector('[data-rv-copy]').onclick = async () => {
+        ta.select();
+        try { await navigator.clipboard.writeText(ta.value); } catch (_) { document.execCommand('copy'); }
+        toast('Đã chép lệnh — dán vào Terminal trên máy bạn', 'ok');
+      };
+    };
   }
 
   /* ---------------------------------------------------------------- hộp xin duyệt (mọi màn) */

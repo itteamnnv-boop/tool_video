@@ -83,3 +83,8 @@
 .ngk-url{font-family:var(--mono);font-size:13px;color:var(--lime);word-break:break-all}
 .mcps-full{border-color:var(--orange)}
 .mcps-full b{color:var(--orange)}
+/* 🌍 nối qua ngrok + 🔑 lấy lệnh kết nối (Giao diện Web) */
+.mcps-remote{margin-top:8px}
+.mcps-remote code{word-break:break-all}
+.mcps-pw{width:100%;padding:8px 10px;border-radius:8px}
+.mcps-reveal{width:100%;font:11px/1.5 var(--mono);padding:8px;border-radius:8px;background:rgba(0,0,0,.3);color:var(--text);resize:vertical;word-break:break-all}

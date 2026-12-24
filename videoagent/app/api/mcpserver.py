@@ -36,9 +36,40 @@ class McpServerApi:
         """Mở app: bật lại cổng MCP nếu lần trước đang bật."""
         return self._mcps_call(self._mcps().boot)
 
-    def mcp_server_set(self, on=None, port=None, groups=None, full=None) -> dict:
-        """Bật / tắt cổng, đổi cổng, chọn nhóm công cụ được mở, ⚡ Toàn quyền (nhóm tốn lượt không hỏi)."""
-        return self._mcps_call(self._mcps().set, on, port, groups, full)
+    def mcp_server_set(self, on=None, port=None, groups=None, full=None, remote=None) -> dict:
+        """Bật / tắt cổng, đổi cổng, chọn nhóm công cụ được mở, ⚡ Toàn quyền (nhóm tốn lượt không hỏi),
+        🌍 cho Claude ở máy khác nối qua ngrok."""
+        return self._mcps_call(self._mcps().set, on, port, groups, full, remote)
+
+    def mcp_server_reveal_token(self, password: str = "") -> dict:
+        """🔑 Quản trị (Giao diện Web) lấy lệnh kết nối CÓ mã bí mật để dán vào Claude Code trên máy mình — phải nhập lại
+        mật khẩu; sai 5 lần → khoá 5 phút. Lời gọi được ghi Nhật ký thao tác (mật khẩu che)."""
+        import time
+
+        from .. import users
+
+        u = users.current()
+        if not u:
+            return _fail("Trong cửa sổ app trên máy chủ: dùng nút 📋 Chép lệnh")
+        if not users.perms(u).get("admin"):
+            return _fail("Chỉ Quản trị lấy được mã kết nối")
+        fails = self.__dict__.setdefault("_mcps_reveal_fails", {})
+        name = u["username"]
+        cnt, until = fails.get(name, (0, 0.0))
+        if until > time.time():
+            return _fail(f"Sai mật khẩu quá nhiều lần — thử lại sau {int(until - time.time()) // 60 + 1} phút")
+        if users.store().check(name, str(password or "")) is None:
+            cnt += 1
+            fails[name] = (0, time.time() + 300) if cnt >= 5 else (cnt, 0.0)
+            return _fail("Sai mật khẩu" + ("" if cnt >= 5 else f" (còn {5 - cnt} lần thử)"))
+        fails.pop(name, None)
+        m = self._mcps()
+        if not m.running():
+            return _fail("Cổng MCP đang tắt — bật cổng trước")
+        url = m.remote_url() if m.remote() else ""
+        cmd = m.shell(m.command(masked=False, url=url))
+        return _ok(command=cmd, url=url or m.url(), remote=bool(url),
+                   note="" if url else "Chưa có đường ngrok / chưa bật “Cho nối qua ngrok” — lệnh này chỉ chạy trên máy chủ")
 
     def mcp_server_approve(self, rid: str, allow: bool, grant: bool = False) -> dict:
         """Người dùng duyệt / từ chối 1 thao tác Claude yêu cầu (grant = cho phép nhóm tốn lượt trong 1 giờ)."""

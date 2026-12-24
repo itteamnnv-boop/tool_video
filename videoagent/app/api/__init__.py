@@ -201,8 +201,10 @@ def _audit_call(name: str, fn):
 
     @functools.wraps(fn)
     def wrapped(self, *args, **kwargs):
-        target = next((str(a) for a in args if isinstance(a, (str, int)) and not isinstance(a, bool)
-                       and str(a) and len(str(a)) <= 120), "")
+        # lệnh có mật khẩu / mã (VD mcp_server_reveal_token(mật khẩu)): KHÔNG lấy tham số làm "đối tượng" — args đã che
+        # nhưng cột đối tượng trước đây ghi nguyên mật khẩu
+        target = "" if audit.SECRET_CALL.search(name) else next(
+            (str(a) for a in args if isinstance(a, (str, int)) and not isinstance(a, bool) and str(a) and len(str(a)) <= 120), "")
         try:
             res = fn(self, *args, **kwargs)
         except Exception as exc:
