@@ -12,7 +12,7 @@
     read: 'xem dự án, thư viện, bài đăng, kế hoạch QC, Canvas, tiến trình — tự cho phép',
     draft: 'lưu bài nháp, kế hoạch QC chờ duyệt, bảng Canvas — tự cho phép',
     spend: 'tạo ảnh / video / content, chạy Canvas / workflow / Trợ lý TVC — hiện hộp xin duyệt (bật Toàn quyền: chạy luôn)',
-    publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG), xoá / dọn dữ liệu — luôn xin duyệt từng lần',
+    publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG), xoá / dọn dữ liệu — xin duyệt từng lần (đăng bài: bật “tự xác nhận” thì không hỏi)',
   };
   const WEB = !!window.__VA_WEB;  // 🌐 đang dùng qua Giao diện Web (máy khác) — nút "Thêm vào Claude Code" chạy trên máy chủ, không dùng được
   const APPROVAL = { auto: 'tự cho phép', full: '⚡ toàn quyền', grant: 'cho phép 1 giờ', user: 'bạn duyệt', denied: 'bị từ chối', blocked: 'bị chặn' };
@@ -44,7 +44,7 @@
     const mins = Math.ceil((s.grant_left || 0) / 60);
     el.innerHTML = `<div class="mcps">
       <header><span class="mcps-ic">🔌</span><div><h3>Cho Claude / Codex điều khiển app</h3>
-        <small class="muted">Claude Code và Codex kết nối vào app qua MCP, có mã bí mật riêng — ${s.remote ? '🌍 máy chủ và máy khác qua ngrok' : 'chỉ trên máy chủ (127.0.0.1)'}. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; đăng bài, quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video và đăng bài luôn chờ bạn duyệt.'}</small></div>
+        <small class="muted">Claude Code và Codex kết nối vào app qua MCP, có mã bí mật riêng — ${s.remote ? '🌍 máy chủ và máy khác qua ngrok' : 'chỉ trên máy chủ (127.0.0.1)'}. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video chờ bạn duyệt.'} ${s.self_publish ? '📣 Đăng bài: Claude / Codex tự xác nhận (không hỏi trên app).' : 'Đăng bài chờ bạn duyệt.'}</small></div>
         <span class="mcps-sp"></span><span class="mcps-pill ${cls}"><i></i>${esc(label)}</span>
         <label class="mcps-switch" title="Bật / tắt cổng MCP"><input type="checkbox" data-ms-on ${s.on ? 'checked' : ''}><i></i></label></header>
       ${s.error ? `<div class="mcps-err">⚠ ${esc(s.error)}</div>` : ''}
@@ -65,7 +65,7 @@
           ${Object.entries(s.all_groups).map(([k, l]) => `<label class="mcps-grp"><input type="checkbox" data-ms-grp="${k}" ${s.groups.includes(k) ? 'checked' : ''}>
             <span><b>${esc(l)}</b><small>${esc(GROUP_HINT[k] || '')}</small></span></label>`).join('')}
           <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-full ${s.full ? 'checked' : ''}>
-            <span><b>⚡ Toàn quyền cho Claude / Codex</b><small>Nhóm tốn lượt chạy luôn, không hiện hộp xin duyệt. Đăng bài, quảng cáo, xoá dữ liệu vẫn luôn hỏi. Mọi lời gọi vẫn ghi nhật ký.</small></span></label>
+            <span><b>⚡ Toàn quyền cho Claude / Codex</b><small>Nhóm tốn lượt chạy luôn, không hiện hộp xin duyệt. Đăng bài (trừ khi bật ô dưới), quảng cáo, xoá dữ liệu vẫn hỏi. Mọi lời gọi vẫn ghi nhật ký.</small></span></label>
           <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-selfpub ${s.self_publish ? 'checked' : ''}>
             <span><b>📣 Claude / Codex tự xác nhận đăng bài</b><small>Lệnh đăng bài chạy luôn, không hiện hộp duyệt trên app — Claude tự hỏi lại bạn trước khi đăng. Fanpage bật “Mọi Fanpage phải duyệt” thì bài vẫn vào Chờ duyệt cho Quản trị. Quảng cáo, xoá dữ liệu vẫn luôn hỏi.</small></span></label>
           ${mins ? `<div class="mcps-grant">⏱ Đang cho phép nhóm tốn lượt không hỏi lại — còn ${mins} phút <button class="btn ghost sm" type="button" data-ms-revoke>Huỷ</button></div>` : ''}
@@ -220,12 +220,14 @@
       <small class="muted">${publish ? 'Thao tác này đăng / tạo trên Facebook — chỉ chạy khi bạn bấm Cho phép.' : 'Thao tác này dùng lượt / tài khoản AI của bạn.'} Không trả lời trong 5 phút → tự huỷ.</small>
       <footer><button class="btn ghost sm mcps-deny" type="button" data-mc="deny">✗ Từ chối</button><span class="mcps-sp"></span>
         ${p.allow_grant ? '<button class="btn ghost sm" type="button" data-mc="grant" title="Không hỏi lại nhóm tốn lượt trong 1 giờ">✓ Cho phép 1 giờ</button>' : ''}
+        ${p.allow_always ? '<button class="btn ghost sm" type="button" data-mc="always" title="Đăng bài này và từ nay Claude / Codex đăng bài không hỏi lại (Fanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt). Tắt ở Kết nối MCP.">✓ Cho phép · không hỏi lại</button>' : ''}
         <button class="btn primary sm" type="button" data-mc="allow">✓ Cho phép</button></footer></div>`;
     dlg.querySelectorAll('[data-mc]').forEach(b => {
       b.onclick = async () => {
         const how = b.dataset.mc;
-        const r = await call('mcp_server_approve', p.rid, how !== 'deny', how === 'grant');
+        const r = await call('mcp_server_approve', p.rid, how !== 'deny', how === 'grant', how === 'always');
         M.queue = M.queue.filter(q => q.rid !== p.rid);
+        if (r && how === 'always') toast('📣 Từ nay Claude / Codex đăng bài không hỏi lại — tắt ở Kết nối MCP', 'ok');
         if (r) { M.st = r.state; render(); }
         drawApproval();
       };

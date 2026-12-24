@@ -1,6 +1,2 @@
-﻿- 🏷 Danh mục sản phẩm chung (Duyệt & Nhật ký → Danh mục sản phẩm, chỉ Quản trị): tên công ty, logo, danh sách sản phẩm; nhập từ Excel (.xlsx) / CSV; nhãn “Có sử dụng AI” mặc định bật.
-- 🏷 Chèn tên sản phẩm lên ảnh / video (Quản lý bài đăng → nút 🏷): chọn sản phẩm từ danh mục (không gõ tay), kèm tên công ty + logo, nhãn AI; luôn chèn từ bản gốc, bỏ chữ được; video dọc tránh vùng Reels che.
-- 👁 Duyệt bài có ảnh / video phải tick “Đã soát chữ trên hình” (cả khi Quản trị tự đăng / lên lịch); form duyệt hiện ảnh, video cỡ lớn.
-- 📣 Kết nối MCP: công tắc “Claude / Codex tự xác nhận đăng bài” (mặc định tắt) — đăng bài qua MCP không hiện hộp duyệt trên app; Fanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt.
-- MCP: công cụ mới brand_catalog, post_brand.
-- Trợ lý TVC: đăng lên Fanpage cần duyệt báo “Chờ Quản trị duyệt” (trước báo nhầm lỗi Facebook); chỉ được đọc dữ liệu NNV MCP.
+﻿- 📣 Hộp duyệt khi Claude / Codex đăng bài qua MCP có nút “✓ Cho phép · không hỏi lại”: đăng bài đó và từ nay đăng bài không hỏi lại trên app (bật “Claude / Codex tự xác nhận đăng bài”; tắt ở Kết nối MCP). Fanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt; quảng cáo / xoá dữ liệu vẫn hỏi.
+- Nhãn nhóm đổi thành “Đăng / quảng cáo (xin duyệt)”; mô tả ở Kết nối MCP và hướng dẫn cho Claude cập nhật theo.

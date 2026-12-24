@@ -7,7 +7,8 @@
     draft   ✍ tạo nháp: bài NHÁP, kế hoạch QC CHỜ DUYỆT, bảng Canvas — tự cho phép
     spend   💳 tốn lượt (ảnh / video / content / Canvas / workflow / Trợ lý TVC) — app hiện hộp XIN DUYỆT
             (Cho phép / Từ chối / Cho phép 1 giờ)
-    publish 📣 đăng Fanpage, tạo chiến dịch từ kế hoạch QC (luôn TẠM DỪNG) — LUÔN xin duyệt từng lần
+    publish 📣 đăng Fanpage, tạo chiến dịch từ kế hoạch QC (luôn TẠM DỪNG) — xin duyệt từng lần; riêng ĐĂNG BÀI không hỏi
+            khi Quản trị bật “Claude / Codex tự xác nhận đăng bài” (công tắc, hoặc nút “Cho phép · không hỏi lại”)
 - ⚡ Toàn quyền (Quản trị bật ở Kết nối MCP): nhóm tốn lượt chạy luôn không hỏi; đăng / quảng cáo / xoá VẪN xin duyệt.
 - app_methods / app_call: gọi MỌI lệnh API của app (Canvas, Studio, Nhân vật, Profile, Cài đặt…) — mỗi lệnh tự xếp nhóm theo
   bảng quyền của app (users.SPEND / PUBLISH / is_read); xoá / dọn dữ liệu luôn xin duyệt; lệnh nhạy cảm (mã bí mật, mật
@@ -45,7 +46,7 @@ DEFAULT_PORT = 47863
 # bài thì bài vẫn vào Chờ duyệt cho Quản trị (MCP không bao giờ là người duyệt). Quảng cáo / xoá dữ liệu vẫn luôn hỏi.
 SELF_PUBLISH_TOOLS = {"post_publish"}
 SELF_PUBLISH_METHODS = {"post_publish", "post_schedule", "post_publish_now", "fb_post"}
-GROUPS = {"read": "👁 Đọc", "draft": "✍ Tạo nháp", "spend": "💳 Tốn lượt (xin duyệt)", "publish": "📣 Đăng / quảng cáo (luôn duyệt)"}
+GROUPS = {"read": "👁 Đọc", "draft": "✍ Tạo nháp", "spend": "💳 Tốn lượt (xin duyệt)", "publish": "📣 Đăng / quảng cáo (xin duyệt)"}
 APPROVAL_TIMEOUT = 300  # giây chờ người dùng bấm duyệt
 GRANT_SECONDS = 3600  # "Cho phép 1 giờ" (chỉ nhóm tốn lượt)
 MAX_RESULT = 60000  # ký tự JSON tối đa trả Claude
@@ -614,14 +615,14 @@ class AppMcpServer:
             return "full"  # ⚡ Toàn quyền (Quản trị bật) — đăng / quảng cáo / xoá vẫn hỏi
         if group == "spend" and time.time() < self._grant_until:
             return "grant"
-        if (group == "publish" and self.settings.get("mcp_server_self_publish")
-                and (tool in SELF_PUBLISH_TOOLS or (tool == "app_call" and method in SELF_PUBLISH_METHODS))):
+        self_pub = group == "publish" and (tool in SELF_PUBLISH_TOOLS or (tool == "app_call" and method in SELF_PUBLISH_METHODS))
+        if self_pub and self.settings.get("mcp_server_self_publish"):
             return "self"  # 📣 Claude / Codex tự xác nhận đăng bài — duyệt bài của Quản trị (post_review) vẫn áp
         rid = uuid.uuid4().hex[:10]
         ev = threading.Event()
         item = {"rid": rid, "tool": tool, "group": group, "group_label": GROUPS[group], "summary": summary[:1500],
                 "caller": caller or "Claude Code",
-                "at": now(), "allow_grant": group == "spend", "event": ev, "result": None}
+                "at": now(), "allow_grant": group == "spend", "allow_always": self_pub, "event": ev, "result": None}
         with self._lock:
             self._pending[rid] = item
         self.emit("mcp_server_approval", {k: v for k, v in item.items() if k not in ("event", "result")})
@@ -636,13 +637,16 @@ class AppMcpServer:
             raise McpServerError("Người dùng TỪ CHỐI thao tác này trên app")
         return "user"
 
-    def approve(self, rid: str, allow: bool, grant: bool = False) -> dict:
+    def approve(self, rid: str, allow: bool, grant: bool = False, always: bool = False) -> dict:
+        """always = “Cho phép · không hỏi lại” (chỉ lệnh đăng bài): bật luôn “Claude / Codex tự xác nhận đăng bài”."""
         with self._lock:
             item = self._pending.get(str(rid or ""))
         if item is None:
             raise McpServerError("Yêu cầu đã hết hạn")
         if allow and grant and item["allow_grant"]:
             self._grant_until = time.time() + GRANT_SECONDS
+        if allow and always and item.get("allow_always"):
+            self.settings.update({"mcp_server_self_publish": True})  # tắt lại ở Kết nối MCP
         item["result"] = {"allow": bool(allow)}
         item["event"].set()
         return self.state()
@@ -1147,7 +1151,8 @@ và Claude riêng của app, trình duyệt, đăng Facebook, quảng cáo) đ�
 - App báo lỗi (chưa đăng nhập, thiếu công cụ, hết lượt…): báo nguyên văn cho người dùng kèm việc cần làm TRÊN MÁY CHỦ; không tự
   xử lý trên máy người dùng.
 Công cụ chia nhóm: 👁 Đọc và ✍ Tạo nháp chạy ngay; 💳 Tốn lượt cần NGƯỜI DÙNG BẤM DUYỆT trên app (trừ khi Quản trị bật Toàn
-quyền); 📣 Đăng / quảng cáo / xoá dữ liệu LUÔN cần duyệt (lời gọi chờ tối đa 5 phút). Bị từ chối thì không gọi lại cùng thao
+quyền); 📣 Đăng / quảng cáo / xoá dữ liệu cần duyệt (lời gọi chờ tối đa 5 phút) — riêng đăng bài không hỏi khi Quản trị
+bật “tự xác nhận đăng bài”: khi đó BẠN tự xác nhận với người dùng (nội dung, Fanpage) trước khi gọi. Bị từ chối thì không gọi lại cùng thao
 tác trừ khi người dùng yêu cầu. Việc không có công cụ riêng: app_methods để tìm lệnh rồi app_call để gọi.
 Nên đọc trước (app_status, form_template) rồi mới tạo / chạy. Quảng cáo chỉ tạo TẠM DỪNG; không có cách chạy ngay qua MCP.
 Chữ thương hiệu (tên sản phẩm / công ty) KHÔNG để model AI vẽ vào ảnh / video (hay sai chính tả): lưu bài rồi gọi post_brand

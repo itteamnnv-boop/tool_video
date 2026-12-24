@@ -71,9 +71,10 @@ class McpServerApi:
         return _ok(command=cmd, url=url or m.url(), remote=bool(url),
                    note="" if url else "Chưa có đường ngrok / chưa bật “Cho nối qua ngrok” — lệnh này chỉ chạy trên máy chủ")
 
-    def mcp_server_approve(self, rid: str, allow: bool, grant: bool = False) -> dict:
-        """Người dùng duyệt / từ chối 1 thao tác Claude yêu cầu (grant = cho phép nhóm tốn lượt trong 1 giờ)."""
-        return self._mcps_call(self._mcps().approve, str(rid or ""), bool(allow), bool(grant))
+    def mcp_server_approve(self, rid: str, allow: bool, grant: bool = False, always: bool = False) -> dict:
+        """Người dùng duyệt / từ chối 1 thao tác Claude yêu cầu (grant = cho phép nhóm tốn lượt trong 1 giờ; always =
+        đăng bài: cho phép và từ nay không hỏi lại — bật “Claude / Codex tự xác nhận đăng bài”)."""
+        return self._mcps_call(self._mcps().approve, str(rid or ""), bool(allow), bool(grant), always is True)
 
     def mcp_server_revoke(self) -> dict:
         """Huỷ "Cho phép 1 giờ"."""
