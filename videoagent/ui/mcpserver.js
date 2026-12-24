@@ -81,7 +81,7 @@
           <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-full ${s.full ? 'checked' : ''}>
             <span><b>⚡ Toàn quyền cho Claude / Codex</b><small>Nhóm tốn lượt chạy luôn, không hiện hộp xin duyệt. Đăng bài (trừ khi bật ô dưới), quảng cáo, xoá dữ liệu vẫn hỏi. Mọi lời gọi vẫn ghi nhật ký.</small></span></label>
           <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-selfpub ${s.self_publish ? 'checked' : ''}>
-            <span><b>📣 Claude / Codex tự xác nhận đăng bài</b><small>Lệnh đăng bài chạy luôn, không hiện hộp duyệt trên app — Claude tự hỏi lại bạn trước khi đăng. Fanpage bật “Mọi Fanpage phải duyệt” thì bài vẫn vào Chờ duyệt cho Quản trị. Quảng cáo, xoá dữ liệu vẫn luôn hỏi.</small></span></label>
+            <span><b>📣 Claude / Codex tự xác nhận đăng bài</b><small>Lệnh đăng bài chạy luôn, không hiện hộp duyệt trên app — Claude tự hỏi lại bạn trước khi đăng. Claude cũng được <b>duyệt & đăng bài Chờ duyệt do Claude / máy chủ tạo</b> (post_approve; bài có ảnh / video phải xác nhận đã soát chữ trên hình) — bài của tài khoản nhân viên vẫn do Quản trị duyệt tay. Quảng cáo, xoá dữ liệu vẫn luôn hỏi.</small></span></label>
           ${mins ? `<div class="mcps-grant">⏱ Đang cho phép nhóm tốn lượt không hỏi lại — còn ${mins} phút <button class="btn ghost sm" type="button" data-ms-revoke>Huỷ</button></div>` : ''}
           <button class="btn ghost sm mcps-toggle" type="button" data-ms-tools>${M.showTools ? '▴ Ẩn' : '▾ Xem'} ${s.tools.length} công cụ</button>
           ${M.showTools ? `<ul class="mcps-tools">${s.tools.map(t => `<li><code>${esc(t.name)}</code><span class="mcps-tag ${esc(t.group)}">${esc(t.group)}</span><small>${esc(t.desc)}</small></li>`).join('')}</ul>` : ''}</section>
@@ -250,7 +250,7 @@
     const selfPub = el.querySelector('[data-ms-selfpub]');
     if (selfPub) {
       selfPub.onchange = async () => {
-        if (selfPub.checked && !confirm('Cho Claude / Codex tự xác nhận đăng bài (không hiện hộp duyệt trên app)?\nFanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt; Fanpage miễn duyệt sẽ lên Facebook ngay khi Claude gọi.')) { selfPub.checked = false; return; }
+        if (selfPub.checked && !confirm('Cho Claude / Codex tự xác nhận đăng bài (không hiện hộp duyệt trên app)?\n• Claude được duyệt & đăng bài Chờ duyệt do Claude / máy chủ tạo (bài có ảnh / video phải xác nhận đã soát chữ).\n• Bài của tài khoản nhân viên vẫn do Quản trị duyệt tay; Fanpage miễn duyệt lên Facebook ngay khi Claude gọi.')) { selfPub.checked = false; return; }
         const r = apply(await call('mcp_server_set', null, null, null, null, null, selfPub.checked));
         if (!r) { selfPub.checked = !selfPub.checked; return; }
         toast(r.state.self_publish ? '📣 Claude / Codex tự xác nhận đăng bài' : 'Đăng bài qua MCP lại hỏi duyệt trên app', 'ok');

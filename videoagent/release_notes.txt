@@ -1,4 +1,4 @@
-﻿- 🍎 Sửa lỗi 403 “Dynamic Client Registration rejected” khi Claude Code (Mac) nối MCP mà thiếu mã bí mật: nay báo rõ “Thiếu mã bí mật” kèm cách thêm lại (xoá videoagent cũ, dán lệnh ở Kết nối MCP → 🔑 Lấy lệnh kết nối). VideoAgent không dùng đăng nhập OAuth / “Add custom connector”.
-- Sai mã bí mật: báo rõ “Sai mã bí mật (đã đổi mã?)” và chỗ lấy lại lệnh.
-- Nhật ký theo dõi MCP tách “Thiếu mã” (client không gửi header Authorization) khỏi “Sai mã”, ghi tên client.
-- Hộp Lấy lệnh kết nối có hướng dẫn riêng cho Mac (dán thẳng vào Terminal, tránh dấu nháy “ ”).
+﻿- 📣 Claude / Codex duyệt & đăng bài Chờ duyệt qua MCP (công cụ post_approve): đăng ngay / hẹn giờ Facebook / app tự đăng theo lịch, thay Quản trị bấm “Duyệt & đăng”.
+- Dùng chung công tắc “Claude / Codex tự xác nhận đăng bài” ở Kết nối MCP; tắt thì hiện hộp xin duyệt trên app (Quản trị bấm Cho phép → duyệt dưới tên Quản trị).
+- Chỉ bài do Claude / máy chủ tạo; bài của tài khoản nhân viên vẫn do Quản trị duyệt tay. Bài có ảnh / video: Claude phải xem ảnh và xác nhận đã soát chữ trên hình.
+- Bài ghi “Đã duyệt bởi MCP · Claude Code (thay Quản trị)”; mọi lần duyệt (kể cả bị từ chối) ghi Nhật ký thao tác + Nhật ký theo dõi MCP.

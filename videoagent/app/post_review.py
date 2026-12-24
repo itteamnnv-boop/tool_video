@@ -19,7 +19,8 @@ from .facebook import FacebookError
 
 _ctx = threading.local()
 _state: dict = {"notify": None}
-HOW = {"direct": "Quản trị tự đăng", "approve": "Quản trị duyệt", "schedule": "Đăng theo lịch đã duyệt"}
+HOW = {"direct": "Quản trị tự đăng", "approve": "Quản trị duyệt", "schedule": "Đăng theo lịch đã duyệt",
+       "mcp": "Claude / Codex duyệt qua MCP"}
 
 
 class ReviewRequired(FacebookError):

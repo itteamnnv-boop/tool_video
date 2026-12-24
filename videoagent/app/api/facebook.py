@@ -260,6 +260,55 @@ class FacebookApi:
         self._emit("posts_changed", {})
         return res
 
+    def _mcp_post_approve(self, pid: str, page_ids=None, when: str = "", at=None, text_checked: bool = False,
+                          by: str = "") -> dict:
+        """📣 Claude / Codex duyệt & đăng bài Chờ duyệt qua MCP (công cụ post_approve — chỉ gọi từ app/mcp_server.py, cổng
+        đã kiểm “tự xác nhận đăng bài” hoặc Quản trị bấm Cho phép). Chỉ bài trong không gian Máy chủ (Claude / cửa sổ app
+        trên máy chủ tạo); bài của tài khoản nhân viên → Quản trị duyệt tay. Bài có ảnh / video: phải text_checked=True.
+        Mọi lần gọi (kể cả bị từ chối) ghi Nhật ký thao tác."""
+        from .. import audit, users
+
+        pid = str(pid or "")
+        if users.current() is not None:  # tên bắt đầu “_” → web / app_call không gọi được; chặn thêm cho chắc
+            return _fail("Lệnh này chỉ dùng qua MCP")
+        info = {}
+        res = self._mcp_approve_run(pid, page_ids, when, at, text_checked, by, info)
+        audit.record("mcp_post_approve", f"{info.get('title') or pid} ({pid})",
+                     {"when": when or info.get("when"), "page_ids": page_ids or info.get("page_ids"),
+                      "text_checked": bool(text_checked), "by": by},
+                     ok=bool(res.get("ok")), error=str(res.get("error") or ""))
+        self._emit("posts_changed", {})
+        return res
+
+    def _mcp_approve_run(self, pid, page_ids, when, at, text_checked, by, info: dict) -> dict:
+        from .. import post_review, users
+
+        with users.as_space(""):
+            post = next((p for p in self._posts.list() if p.get("id") == pid), None)
+        if post is None:
+            for sp in users.all_spaces()[1:]:
+                with users.as_space(sp):
+                    if any(p.get("id") == pid for p in self._posts.list()):
+                        return _fail(f"Bài này của tài khoản “{sp}” — Claude / Codex chỉ duyệt bài do Claude / máy chủ tạo; "
+                                     "bài của nhân viên Quản trị duyệt tay trong app (Duyệt & Nhật ký)")
+            return _fail("Không tìm thấy bài đăng (id từ posts_list)")
+        rv = post.get("review") or {}
+        info.update(title=post.get("title"), when=rv.get("when"), page_ids=rv.get("page_ids"))
+        if post.get("status") != "pending":
+            return _fail(f"Bài không ở trạng thái Chờ duyệt (đang: {post.get('status')}) — đăng bài thường dùng post_publish")
+        with users.as_space(""):
+            if self._posts.has_media(pid):
+                if text_checked is not True:
+                    return _fail("Bài có ảnh / video: xem từng ảnh / video trước (file_link với đường dẫn trong posts_list → "
+                                 "media), soát tên sản phẩm, giá, số điện thoại, chính tả chữ trên hình; đúng hết mới gọi lại "
+                                 "với text_checked=true. Sai → báo người dùng, không duyệt.")
+                res = self._post_call("post", self._posts.text_ok, pid, by)
+                if not res.get("ok"):
+                    return res
+            with post_review.approved_as(by, "mcp"):
+                return self._post_call("result", self._posts.approve, pid, [str(i) for i in page_ids or [] if i] or None,
+                                       str(when or ""), int(at) if at else None)
+
     def admin_post_reject(self, space: str, pid: str) -> dict:
         from .. import audit, users
 

@@ -8,7 +8,8 @@
     spend   💳 tốn lượt (ảnh / video / content / Canvas / workflow / Trợ lý TVC) — app hiện hộp XIN DUYỆT
             (Cho phép / Từ chối / Cho phép 1 giờ)
     publish 📣 đăng Fanpage, tạo chiến dịch từ kế hoạch QC (luôn TẠM DỪNG) — xin duyệt từng lần; riêng ĐĂNG BÀI không hỏi
-            khi Quản trị bật “Claude / Codex tự xác nhận đăng bài” (công tắc, hoặc nút “Cho phép · không hỏi lại”)
+            khi Quản trị bật “Claude / Codex tự xác nhận đăng bài” (công tắc, hoặc nút “Cho phép · không hỏi lại”);
+            công tắc này cũng cho post_approve duyệt & đăng bài Chờ duyệt do Claude / máy chủ tạo (không gian Máy chủ)
 - ⚡ Toàn quyền (Quản trị bật ở Kết nối MCP): nhóm tốn lượt chạy luôn không hỏi; đăng / quảng cáo / xoá VẪN xin duyệt.
 - app_methods / app_call: gọi MỌI lệnh API của app (Canvas, Studio, Nhân vật, Profile, Cài đặt…) — mỗi lệnh tự xếp nhóm theo
   bảng quyền của app (users.SPEND / PUBLISH / is_read); xoá / dọn dữ liệu luôn xin duyệt; lệnh nhạy cảm (mã bí mật, mật
@@ -47,7 +48,7 @@ STORE = DATA_DIR / "mcp_server"
 DEFAULT_PORT = 47863
 # 📣 “Claude / Codex tự xác nhận đăng bài” (Quản trị bật): chỉ các lệnh ĐĂNG BÀI bỏ hộp duyệt trên app. Fanpage bật duyệt
 # bài thì bài vẫn vào Chờ duyệt cho Quản trị (MCP không bao giờ là người duyệt). Quảng cáo / xoá dữ liệu vẫn luôn hỏi.
-SELF_PUBLISH_TOOLS = {"post_publish"}
+SELF_PUBLISH_TOOLS = {"post_publish", "post_approve"}  # post_approve: chỉ bài Chờ duyệt của không gian Máy chủ
 SELF_PUBLISH_METHODS = {"post_publish", "post_schedule", "post_publish_now", "fb_post"}
 GROUPS = {"read": "👁 Đọc", "draft": "✍ Tạo nháp", "spend": "💳 Tốn lượt (xin duyệt)", "publish": "📣 Đăng / quảng cáo (xin duyệt)"}
 APPROVAL_TIMEOUT = 300  # giây chờ người dùng bấm duyệt
@@ -66,6 +67,8 @@ NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_caller", default="")
 # (IP, đường vào, mã phiên) của lời gọi đang chạy — nhật ký theo dõi
 _ORIGIN: contextvars.ContextVar[tuple] = contextvars.ContextVar("mcp_origin", default=("", "local", ""))
+# lời gọi đang chạy (cách được phép + ai duyệt) — công cụ cần ghi đúng tên người duyệt (post_approve)
+_LIVE: contextvars.ContextVar[dict | None] = contextvars.ContextVar("mcp_live", default=None)
 # app_call: lệnh không bao giờ cho gọi qua MCP (mã bí mật / mật khẩu / người dùng / license / cổng MCP & web / cửa sổ app…)
 BLOCK_PREFIX = ("users_", "license_", "mcp_", "web_access_", "ngrok_", "srv_", "srvsetup_", "update_", "rview_", "fb_",
                 "fbme_", "win_", "settings_", "setup_", "llm_cli_", "admin_")
@@ -861,6 +864,8 @@ class AppMcpServer:
         if not res.get("allow"):
             self._step(live, "denied", f"{res.get('by') or 'Người dùng'} từ chối" + (f" ({res['why']})" if res.get("why") else ""))
             raise McpServerError("Người dùng TỪ CHỐI thao tác này trên app")
+        if live is not None:
+            live["approved_by"] = res.get("by") or ""
         self._step(live, "approved", f"{res.get('by') or 'Người dùng'} cho phép"
                    + (" · cho phép 1 giờ" if res.get("grant") else "") + (" · không hỏi lại" if res.get("always") else ""))
         return "user"
@@ -912,12 +917,17 @@ class AppMcpServer:
             text = summary() if callable(summary) and group in ("spend", "publish") else (
                 summary if isinstance(summary, str) else tool)
             approval = self._gate(tool, group, text, caller, method, live)
+            live["approval"] = approval
             from . import audit
 
             self._step(live, "running", "Đang chạy trên máy chủ")
             t_run = time.time()
-            with audit.actor(f"MCP · {caller or 'MCP'}", "mcp"):  # 📜 nhật ký thao tác ghi tên nơi gọi
-                res = fn()
+            ltok = _LIVE.set(live)
+            try:
+                with audit.actor(f"MCP · {caller or 'MCP'}", "mcp"):  # 📜 nhật ký thao tác ghi tên nơi gọi
+                    res = fn()
+            finally:
+                _LIVE.reset(ltok)
             if isinstance(res, dict) and res.get("ok") is False:
                 err = str(res.get("error") or "Lỗi")
                 if res.get("locked"):
@@ -1060,7 +1070,7 @@ class AppMcpServer:
                 if status:
                     posts = [p for p in posts if p.get("status") == status]
                 keep = ("id", "title", "status", "kind", "type_label", "caption", "source_label", "created_at", "updated_at",
-                        "posted_count", "last_publish", "review", "schedule", "brand")
+                        "posted_count", "last_publish", "review", "reviewed", "text_check", "schedule", "brand")
                 return {"posts": [{**{k: p.get(k) for k in keep},
                                    "media": [{"path": m.get("path"), "video": m.get("video"), "branded": m.get("branded")}
                                              for m in p.get("media") or []]}
@@ -1219,6 +1229,35 @@ class AppMcpServer:
                         f"{', '.join(names.get(str(i), str(i)) for i in page_ids)}\n\n{str(post.get('caption') or '')[:600]}")
             return await go("post_publish", summary, lambda: api.post_publish(post_id, page_ids, True),
                             {"post_id": post_id, "page_ids": page_ids})
+
+        @reg("post_approve")
+        async def post_approve(post_id: str, text_checked: bool = False, when: str = "", at: int | None = None,
+                               page_ids: list[str] | None = None) -> str:
+            caller = _CALLER.get() or "Claude"
+            how = {"now": "đăng ngay", "at": "hẹn giờ trên Facebook", "app": "app tự đăng theo lịch"}
+
+            def find():
+                return next((p for p in (api.post_list() or {}).get("posts") or [] if p.get("id") == post_id), {})
+
+            def summary():
+                post = find()
+                rv = post.get("review") or {}
+                names = {p["id"]: p["name"] for p in srv._pages()}
+                ids = page_ids or rv.get("page_ids") or []
+                w = when or rv.get("when") or "now"
+                return (f"DUYỆT & ĐĂNG bài Chờ duyệt “{post.get('title') or post_id}” — {how.get(w, w)} — lên Fanpage: "
+                        f"{', '.join(names.get(str(i), str(i)) for i in ids) or '(chưa chọn)'}\n"
+                        f"Người gửi: {rv.get('by') or '?'} · Claude xác nhận đã soát chữ trên hình: "
+                        f"{'có' if text_checked else 'không'}\n\n{str(post.get('caption') or '')[:600]}")
+
+            def fn():
+                lv = _LIVE.get() or {}
+                by = (f"{lv.get('approved_by') or 'Quản trị'} (cho phép qua MCP · {caller})" if lv.get("approval") == "user"
+                      else f"MCP · {caller} (thay Quản trị)")
+                return api._mcp_post_approve(post_id, page_ids, when, at, text_checked, by)
+
+            return await go("post_approve", summary, fn,
+                            {"post_id": post_id, "text_checked": text_checked, "when": when, "at": at, "page_ids": page_ids})
 
         @reg("ad_plan_create_paused")
         async def ad_plan_create_paused(plan_id: str) -> str:
@@ -1447,7 +1486,10 @@ và Claude riêng của app, trình duyệt, đăng Facebook, quảng cáo) đ�
   xử lý trên máy người dùng.
 Công cụ chia nhóm: 👁 Đọc và ✍ Tạo nháp chạy ngay; 💳 Tốn lượt cần NGƯỜI DÙNG BẤM DUYỆT trên app (trừ khi Quản trị bật Toàn
 quyền); 📣 Đăng / quảng cáo / xoá dữ liệu cần duyệt (lời gọi chờ tối đa 5 phút) — riêng đăng bài không hỏi khi Quản trị
-bật “tự xác nhận đăng bài”: khi đó BẠN tự xác nhận với người dùng (nội dung, Fanpage) trước khi gọi. Bị từ chối thì không gọi lại cùng thao
+bật “tự xác nhận đăng bài”: khi đó BẠN tự xác nhận với người dùng (nội dung, Fanpage) trước khi gọi.
+Bài Chờ duyệt (status pending) do Claude / máy chủ tạo: post_approve duyệt & đăng (cùng công tắc trên). Bài có ảnh / video:
+file_link từng đường dẫn trong media → xem, soát tên sản phẩm / giá / số điện thoại / chính tả chữ trên hình → đúng hết mới
+gọi với text_checked=true; sai → báo người dùng, không duyệt. Bài của tài khoản nhân viên: Quản trị duyệt tay trong app. Bị từ chối thì không gọi lại cùng thao
 tác trừ khi người dùng yêu cầu. Việc không có công cụ riêng: app_methods để tìm lệnh rồi app_call để gọi.
 Nên đọc trước (app_status, form_template) rồi mới tạo / chạy. Quảng cáo chỉ tạo TẠM DỪNG; không có cách chạy ngay qua MCP.
 Chữ thương hiệu (tên sản phẩm / công ty) KHÔNG để model AI vẽ vào ảnh / video (hay sai chính tả): lưu bài rồi gọi post_brand
@@ -1488,6 +1530,11 @@ TOOL_DOCS = [
                      "app, trừ khi Quản trị bật “Claude / Codex tự xác nhận đăng bài” — khi đó BẠN phải tự xác nhận với "
                      "người dùng (nội dung, Fanpage) trước khi gọi; "
                      "Fanpage bật duyệt bài → bài vào Chờ duyệt (pending), Quản trị duyệt trong app mới lên Facebook."),
+    ("post_approve", "publish", "DUYỆT & ĐĂNG 1 bài Chờ duyệt (status pending trong posts_list) do Claude / máy chủ tạo — "
+                     "thay Quản trị bấm “Duyệt & đăng”. when: now (đăng ngay) | at (hẹn giờ Facebook, at = epoch giây) | "
+                     "app (app tự đăng lúc at); bỏ trống = như người gửi đã chọn. page_ids bỏ trống = Fanpage đã chọn. Bài "
+                     "có ảnh / video: xem bằng file_link, soát chữ trên hình rồi gửi text_checked=true. Chạy luôn khi Quản "
+                     "trị bật “tự xác nhận đăng bài” (BẠN tự xác nhận với người dùng trước), không thì xin duyệt trên app."),
     ("ad_plan_create_paused", "publish", "Tạo chiến dịch TẠM DỪNG trên Facebook từ 1 kế hoạch đang chờ duyệt. Luôn cần người dùng duyệt."),
     ("upload_link", "draft", "Lấy link tải 1 tệp từ máy người dùng LÊN máy chủ (dùng 1 lần, 15 phút, tối đa 2 GB): chạy lệnh curl "
                              "trong kết quả rồi dùng server_path làm đầu vào cho công cụ khác."),
