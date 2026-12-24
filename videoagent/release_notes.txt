@@ -1,4 +1,4 @@
-﻿- 📜 Nhật ký theo dõi MCP (Kết nối MCP): mỗi lời gọi của Claude / Codex có mã riêng và các bước nhận → chờ duyệt / tự cho phép → chạy → xong / lỗi, kèm số giây, người duyệt, thời gian chờ duyệt và thời gian chạy.
-- Lời gọi đang chạy hiện ngay đầu bảng với đồng hồ chạy; bấm một dòng xem chi tiết: tham số (đã che mã bí mật), tóm tắt kết quả trả Claude, lỗi.
-- Ghi nơi gọi, IP và đường vào (máy chủ / Giao diện Web / Internet qua ngrok); thêm sự kiện phiên mới (tên + phiên bản client), đóng phiên, sai mã bí mật, khoá IP, tải tệp lên / về.
-- Lọc theo nơi gọi / công cụ / chỉ lỗi / từ khoá, nút Xuất CSV; giữ 2000 dòng gần nhất, ghi nối nhanh hơn.
+﻿- 🍎 Sửa lỗi 403 “Dynamic Client Registration rejected” khi Claude Code (Mac) nối MCP mà thiếu mã bí mật: nay báo rõ “Thiếu mã bí mật” kèm cách thêm lại (xoá videoagent cũ, dán lệnh ở Kết nối MCP → 🔑 Lấy lệnh kết nối). VideoAgent không dùng đăng nhập OAuth / “Add custom connector”.
+- Sai mã bí mật: báo rõ “Sai mã bí mật (đã đổi mã?)” và chỗ lấy lại lệnh.
+- Nhật ký theo dõi MCP tách “Thiếu mã” (client không gửi header Authorization) khỏi “Sai mã”, ghi tên client.
+- Hộp Lấy lệnh kết nối có hướng dẫn riêng cho Mac (dán thẳng vào Terminal, tránh dấu nháy “ ”).

@@ -102,6 +102,15 @@ def classify(name: str) -> str | None:
     return "draft"
 
 
+# Claude Code / Codex không gửi header Authorization (thêm bằng URL trơn, connector của Claude Desktop / claude.ai, dấu nháy
+# bị đổi thành “ ” khi dán…) → client tự dò đăng nhập OAuth. App không dùng OAuth → báo rõ cách thêm lại.
+NO_TOKEN_MSG = ("Thiếu mã bí mật: client không gửi header Authorization. VideoAgent không dùng đăng nhập OAuth "
+                "(không thêm được bằng URL trơn hay “Add custom connector” của Claude Desktop / claude.ai). "
+                "Xoá videoagent cũ (claude mcp remove videoagent), rồi dán lệnh ở Kết nối MCP → 🔑 Lấy lệnh kết nối "
+                "(có --header \"Authorization: Bearer …\", gõ dấu nháy thẳng \").")
+BAD_TOKEN_MSG = "Sai mã bí mật (đã đổi mã?) — lấy lại lệnh ở Kết nối MCP → 🔑 Lấy lệnh kết nối."
+
+
 def mask(v, depth: int = 0):
     """Bản sao để ghi nhật ký: che giá trị của khoá bí mật, che mã vé trong link tải lên / về, cắt danh sách dài."""
     if depth > 6:
@@ -795,19 +804,21 @@ class AppMcpServer:
             self.event("conn", "session_end", ip=ip, via=via, caller=ses["caller"],
                        args=f"Đóng phiên {sid[:8]} · {ses['calls']} lời gọi · {mins} phút")
 
-    def auth_fail(self, get, client: str = "") -> None:
-        """Sai / thiếu mã bí mật — ghi tối đa 1 dòng / IP / phút (kèm số lần) để kẻ dò mã không làm đầy nhật ký."""
+    def auth_fail(self, get, client: str = "", missing: bool = False) -> None:
+        """Sai / thiếu mã bí mật — ghi tối đa 1 dòng / IP / loại / phút (kèm số lần) để kẻ dò mã không làm đầy nhật ký."""
         ip, via = origin(get, client)
         t = time.time()
         with self._lock:
-            rec = self._auth_seen.setdefault(ip, [0.0, 0])
+            rec = self._auth_seen.setdefault(f"{ip}|{int(missing)}", [0.0, 0])
             rec[1] += 1
             if t - rec[0] < 60:
                 return
             n, rec[:] = rec[1], [t, 0]
             if len(self._auth_seen) > 500:
                 self._auth_seen.pop(next(iter(self._auth_seen)))
-        self.event("auth", "unauthorized", ip=ip, via=via, ok=False, error=f"Sai / thiếu mã bí mật ({n} lần)")
+        self.event("auth", "unauthorized", ip=ip, via=via, ok=False, caller=get("user-agent")[:60],
+                   error=(f"Thiếu mã bí mật — client không gửi header Authorization ({n} lần)" if missing
+                          else f"Sai mã bí mật ({n} lần)"))
 
     # ------------------------------------------------------------------ xin duyệt
     def _gate(self, tool: str, group: str, summary: str, caller: str = "", method: str = "", live: dict | None = None) -> str:
@@ -1371,11 +1382,14 @@ class _BearerAuth:
             auth = headers.get(b"authorization", b"")
             good = auth.startswith(b"Bearer ") and secrets.compare_digest(auth[7:].strip(), self.token)
             if not good:
+                missing = not auth.strip()
                 if self.srv is not None:
-                    self.srv.auth_fail(get, client)
+                    self.srv.auth_fail(get, client, missing)
+                body = json.dumps({"error": "unauthorized", "error_description": NO_TOKEN_MSG if missing else BAD_TOKEN_MSG},
+                                  ensure_ascii=False).encode("utf-8")
                 await send({"type": "http.response.start", "status": 401,
-                            "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]})
-                await send({"type": "http.response.body", "body": b'{"error":"unauthorized"}'})
+                            "headers": [(b"content-type", b"application/json; charset=utf-8"), (b"www-authenticate", b"Bearer")]})
+                await send({"type": "http.response.body", "body": body})
                 return
             sid, method = get("mcp-session-id"), scope.get("method")
             if self.srv is not None and method == "POST" and not sid:

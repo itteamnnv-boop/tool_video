@@ -69,6 +69,12 @@ def is_mcp(path: str) -> bool:
     return path == MCP_PATH or path.startswith(MCP_PATH + "/")
 
 
+def is_oauth_probe(path: str) -> bool:
+    """Claude Code / Codex thiếu mã bí mật → tự dò đăng nhập OAuth (well-known, đăng ký client). App không dùng OAuth."""
+    return path.startswith("/.well-known/oauth") or path.startswith("/.well-known/openid") or path in (
+        "/register", "/authorize", "/token")
+
+
 class WebAccessError(Exception):
     pass
 
@@ -690,6 +696,8 @@ def make_handler(web: WebAccess):
             path = unquote(urlsplit(self.path).path)
             if is_mcp(path):
                 return self._mcp_proxy("GET")
+            if is_oauth_probe(path):
+                return self._no_oauth()
             if path == "/login":
                 return self._send_file(UI_DIR / "weblogin.html")
             if path == "/favicon.ico":
@@ -783,6 +791,8 @@ def make_handler(web: WebAccess):
             path = unquote(parts.path)
             if is_mcp(path):  # Claude Code / Codex: không có phiên web, xác thực bằng mã bí mật MCP / vé tải tệp
                 return self._mcp_proxy("POST")
+            if is_oauth_probe(path):  # trước đây rơi vào kiểm Origin → 403 khó hiểu ("Dynamic Client Registration rejected")
+                return self._no_oauth()
             if not self._same_origin():
                 self._drain()
                 return self._json({"ok": False, "error": "Yêu cầu không hợp lệ"}, 403)
@@ -951,6 +961,12 @@ def make_handler(web: WebAccess):
                     out += self.rfile.read(size)
                     self.rfile.readline(8)
             return self._body(MCP_MAX_BODY)
+
+        def _no_oauth(self) -> None:
+            from .mcp_server import NO_TOKEN_MSG
+
+            self._drain()
+            return self._json({"error": "invalid_request", "error_description": NO_TOKEN_MSG}, 404)
 
         def _mcp_proxy(self, method: str) -> None:
             import http.client

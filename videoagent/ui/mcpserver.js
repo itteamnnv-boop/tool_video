@@ -320,7 +320,9 @@
         <textarea class="mcps-reveal" readonly rows="4" data-rv-cmd></textarea>
         <small class="muted">Đã từng thêm <b>videoagent</b> trên máy bạn? Chạy trước <code>claude mcp remove --scope user videoagent</code>.
           Dán lệnh vào Terminal trên máy bạn (đã cài Claude Code) rồi gõ <code>/mcp</code>. Lệnh có mã bí mật cho quyền điều khiển app —
-          không gửi cho người khác; lỡ lộ → bấm “Đổi mã”. Đóng hộp này là lệnh biến mất.</small>
+          không gửi cho người khác; lỡ lộ → bấm “Đổi mã”. Đóng hộp này là lệnh biến mất.<br>
+          🍎 Mac: bấm Chép rồi dán thẳng vào Terminal — đừng dán qua Ghi chú / Tin nhắn (dấu nháy bị đổi thành “ ” làm mất mã → lỗi 403 / 404 “Dynamic Client Registration”).
+          Không thêm bằng “Add custom connector” của Claude Desktop / claude.ai (app không dùng đăng nhập OAuth).</small>
         <div class="mcps-row"><button class="btn primary sm" type="button" data-rv-copy>📋 Chép</button></div>`;
       const ta = out.querySelector('[data-rv-cmd]');
       ta.value = r.command;
