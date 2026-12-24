@@ -66,6 +66,8 @@
             <span><b>${esc(l)}</b><small>${esc(GROUP_HINT[k] || '')}</small></span></label>`).join('')}
           <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-full ${s.full ? 'checked' : ''}>
             <span><b>⚡ Toàn quyền cho Claude / Codex</b><small>Nhóm tốn lượt chạy luôn, không hiện hộp xin duyệt. Đăng bài, quảng cáo, xoá dữ liệu vẫn luôn hỏi. Mọi lời gọi vẫn ghi nhật ký.</small></span></label>
+          <label class="mcps-grp mcps-full"><input type="checkbox" data-ms-selfpub ${s.self_publish ? 'checked' : ''}>
+            <span><b>📣 Claude / Codex tự xác nhận đăng bài</b><small>Lệnh đăng bài chạy luôn, không hiện hộp duyệt trên app — Claude tự hỏi lại bạn trước khi đăng. Fanpage bật “Mọi Fanpage phải duyệt” thì bài vẫn vào Chờ duyệt cho Quản trị. Quảng cáo, xoá dữ liệu vẫn luôn hỏi.</small></span></label>
           ${mins ? `<div class="mcps-grant">⏱ Đang cho phép nhóm tốn lượt không hỏi lại — còn ${mins} phút <button class="btn ghost sm" type="button" data-ms-revoke>Huỷ</button></div>` : ''}
           <button class="btn ghost sm mcps-toggle" type="button" data-ms-tools>${M.showTools ? '▴ Ẩn' : '▾ Xem'} ${s.tools.length} công cụ</button>
           ${M.showTools ? `<ul class="mcps-tools">${s.tools.map(t => `<li><code>${esc(t.name)}</code><span class="mcps-tag ${esc(t.group)}">${esc(t.group)}</span><small>${esc(t.desc)}</small></li>`).join('')}</ul>` : ''}</section>
@@ -104,6 +106,15 @@
         const r = apply(await call('mcp_server_set', null, null, null, full.checked));
         if (!r) { full.checked = !full.checked; return; }
         toast(r.state.full ? '⚡ Đã bật Toàn quyền cho Claude / Codex' : 'Đã tắt Toàn quyền — tốn lượt lại hỏi duyệt', 'ok');
+      };
+    }
+    const selfPub = el.querySelector('[data-ms-selfpub]');
+    if (selfPub) {
+      selfPub.onchange = async () => {
+        if (selfPub.checked && !confirm('Cho Claude / Codex tự xác nhận đăng bài (không hiện hộp duyệt trên app)?\nFanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt; Fanpage miễn duyệt sẽ lên Facebook ngay khi Claude gọi.')) { selfPub.checked = false; return; }
+        const r = apply(await call('mcp_server_set', null, null, null, null, null, selfPub.checked));
+        if (!r) { selfPub.checked = !selfPub.checked; return; }
+        toast(r.state.self_publish ? '📣 Claude / Codex tự xác nhận đăng bài' : 'Đăng bài qua MCP lại hỏi duyệt trên app', 'ok');
       };
     }
     on('[data-ms-codex]', async b => {

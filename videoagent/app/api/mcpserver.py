@@ -36,10 +36,10 @@ class McpServerApi:
         """Mở app: bật lại cổng MCP nếu lần trước đang bật."""
         return self._mcps_call(self._mcps().boot)
 
-    def mcp_server_set(self, on=None, port=None, groups=None, full=None, remote=None) -> dict:
+    def mcp_server_set(self, on=None, port=None, groups=None, full=None, remote=None, self_publish=None) -> dict:
         """Bật / tắt cổng, đổi cổng, chọn nhóm công cụ được mở, ⚡ Toàn quyền (nhóm tốn lượt không hỏi),
-        🌍 cho Claude ở máy khác nối qua ngrok."""
-        return self._mcps_call(self._mcps().set, on, port, groups, full, remote)
+        🌍 cho Claude ở máy khác nối qua ngrok, 📣 Claude / Codex tự xác nhận đăng bài (không hỏi trên app)."""
+        return self._mcps_call(self._mcps().set, on, port, groups, full, remote, self_publish)
 
     def mcp_server_reveal_token(self, password: str = "") -> dict:
         """🔑 Quản trị (Giao diện Web) lấy lệnh kết nối CÓ mã bí mật để dán vào Claude Code trên máy mình — phải nhập lại

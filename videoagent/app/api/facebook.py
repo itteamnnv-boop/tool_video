@@ -3,6 +3,9 @@ from ..posts import POST_TYPES, SCHEDULABLE
 
 from .common import _fail, _ok, log
 
+TEXT_CHECK_MSG = ("Xem kỹ chữ trên ảnh / video (tên công ty, tên sản phẩm đúng chính tả) rồi tick “Đã soát chữ trên hình” "
+                  "trước khi duyệt / đăng")
+
 
 class FacebookApi:
     # ------------------------------------------------------------------ fanpage Facebook
@@ -114,13 +117,20 @@ class FacebookApi:
     def post_delete(self, pid: str) -> dict:
         return self._post_call("ok", lambda: self._posts.delete(pid) or True)
 
-    def post_publish(self, pid: str, page_ids: list, confirmed: bool = False, scheduled_at: int | None = None) -> dict:
+    def post_publish(self, pid: str, page_ids: list, confirmed: bool = False, scheduled_at: int | None = None,
+                     text_checked: bool = False) -> dict:
         """Đăng (lại) bài — chỉ khi người dùng đã bấm xác nhận (confirmed=True); ghi lại ai xác nhận, lúc nào."""
+        bad = self._text_gate(pid, page_ids, text_checked)
+        if bad:
+            return _fail(bad)
         return self._post_call("result", self._posts.publish, pid, page_ids or [], confirmed is True,
                                int(scheduled_at) if scheduled_at else None)
 
-    def post_schedule(self, pid: str, page_ids: list, at: int, confirmed: bool = False) -> dict:
+    def post_schedule(self, pid: str, page_ids: list, at: int, confirmed: bool = False, text_checked: bool = False) -> dict:
         """Lên lịch / đổi lịch app tự đăng (giờ + Fanpage) — chỉ khi người dùng đã xác nhận trên giao diện."""
+        bad = self._text_gate(pid, page_ids, text_checked)
+        if bad:
+            return _fail(bad)
         return self._post_call("post", self._posts.schedule, pid, page_ids or [], at, confirmed is True)
 
     def post_reject(self, pid: str) -> dict:
@@ -133,6 +143,77 @@ class FacebookApi:
     def post_publish_now(self, pid: str, confirmed: bool = False) -> dict:
         """Đăng ngay bài đang lên lịch / lỡ lịch lên các Fanpage của lịch (người dùng bấm xác nhận)."""
         return self._post_call("result", self._posts.publish_now, pid, confirmed is True)
+
+    # ------------------------------------------------------------------ 🏷 danh mục sản phẩm chung + chèn chữ lên ảnh / video
+    def _text_gate(self, pid: str, page_ids, text_checked) -> str:
+        """Quản trị tự đăng / lên lịch bài có ảnh / video lên page cần duyệt → phải tick “Đã soát chữ trên hình” (người
+        không duyệt được thì bài vào Chờ duyệt — Quản trị soát lúc duyệt)."""
+        from .. import audit, post_review
+        from ..posts import PostError
+
+        ids = [str(x) for x in page_ids or [] if x]
+        if not (post_review.approver() and post_review.any_required(ids) and self._posts.has_media(str(pid))):
+            return ""
+        if text_checked is not True:
+            return TEXT_CHECK_MSG
+        try:
+            self._posts.text_ok(str(pid), audit.who_label())
+        except PostError:
+            pass  # bài không còn → publish báo lỗi
+        return ""
+
+    def brand_catalog_get(self) -> dict:
+        """Danh mục sản phẩm chung (tên công ty, sản phẩm, nhãn AI) — ai cũng đọc được để CHỌN khi chèn chữ."""
+        from .. import brand_catalog
+
+        return _ok(catalog={**brand_catalog.public(), "logo_data": brand_catalog.logo_data()})
+
+    def _brand_admin(self, fn, path: str = "") -> dict:
+        from .. import audit, brand_catalog, osutil, post_review, web_files
+        from ..config import settings
+
+        if not post_review.approver():
+            return _fail("Chỉ Quản trị sửa được danh mục sản phẩm")
+        try:
+            if path and osutil.in_web():  # 🌐 chỉ đọc tệp vừa tải lên (web_uploads) / trong thư mục được phép
+                from ..web_access import _uploaded
+
+                if not _uploaded([path]):
+                    web_files.check(path, settings, "file")
+            return _ok(catalog={**fn(audit.who_label()), "logo_data": brand_catalog.logo_data()})
+        except (brand_catalog.CatalogError, web_files.WebFileError, OSError) as exc:
+            return _fail(exc)
+
+    def admin_brand_save(self, data: dict) -> dict:
+        """Quản trị lưu tên công ty / danh sách sản phẩm / nhãn “Có sử dụng AI” (mặc định bật + chữ nhãn)."""
+        from .. import brand_catalog
+
+        return self._brand_admin(lambda by: brand_catalog.save(data if isinstance(data, dict) else {}, by))
+
+    def admin_brand_logo(self, path: str = "") -> dict:
+        """Đặt logo công ty (ảnh) — path rỗng = bỏ logo."""
+        from .. import brand_catalog
+
+        return self._brand_admin(lambda by: brand_catalog.set_logo(str(path or ""), by), str(path or ""))
+
+    def admin_brand_import(self, path: str, replace: bool = False) -> dict:
+        """Nhập sản phẩm từ Excel (.xlsx) / CSV: cột “Tên sản phẩm” + “Dòng phụ”. replace=True thay toàn bộ danh mục."""
+        from .. import brand_catalog
+
+        return self._brand_admin(lambda by: brand_catalog.import_file(str(path or ""), by, replace is True),
+                                 str(path or ""))
+
+    def post_brand(self, pid: str, opts: dict) -> dict:
+        """Chèn tên sản phẩm (CHỌN từ danh mục) / tên công ty / nhãn “Có sử dụng AI” lên mọi ảnh / video của bài."""
+        res = self._post_call("post", self._posts.brand, str(pid), opts if isinstance(opts, dict) else {})
+        self._emit("posts_changed", {})
+        return res
+
+    def post_unbrand(self, pid: str) -> dict:
+        """Bỏ chữ đã chèn (trả ảnh / video gốc)."""
+        res = self._post_call("post", self._posts.unbrand, str(pid))
+        self._emit("posts_changed", {})
+        return res
 
     # ------------------------------------------------------------------ 📝 Quản trị duyệt bài đăng (mọi không gian)
     def _review_guard(self):
@@ -159,14 +240,20 @@ class FacebookApi:
         return _ok(posts=rows, review=post_review.config(), pages=pages, schedulable=list(SCHEDULABLE))
 
     def admin_post_approve(self, space: str, pid: str, page_ids: list | None = None, when: str = "",
-                           at: int | None = None) -> dict:
-        """Duyệt bài Chờ duyệt: đăng ngay / hẹn giờ Facebook / lên lịch app tự đăng — dưới tên Quản trị đang duyệt."""
+                           at: int | None = None, text_checked: bool = False) -> dict:
+        """Duyệt bài Chờ duyệt: đăng ngay / hẹn giờ Facebook / lên lịch app tự đăng — dưới tên Quản trị đang duyệt.
+        Bài có ảnh / video: Quản trị phải tick “Đã soát chữ trên hình” (text_checked=True) — V282 · điều kiện 5."""
         from .. import audit, post_review, users
 
         bad = self._review_guard()
         if bad:
             return bad
         by = audit.who_label()
+        with users.as_space(str(space or "")):
+            if self._posts.has_media(str(pid)):
+                if text_checked is not True:
+                    return _fail(TEXT_CHECK_MSG)
+                self._post_call("post", self._posts.text_ok, str(pid), by)
         with users.as_space(str(space or "")), post_review.approved_as(by, "approve"):
             res = self._post_call("result", self._posts.approve, str(pid), page_ids or None, str(when or ""),
                                   int(at) if at else None)

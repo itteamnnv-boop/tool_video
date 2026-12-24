@@ -60,6 +60,7 @@ PICK_TYPES = {
     "audios": ("Âm thanh (*.mp3;*.wav;*.m4a;*.aac;*.ogg;*.flac)",),
     "docs": ("Tài liệu (*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
     "cast_refs": ("Ảnh và ghi chú (*.png;*.jpg;*.jpeg;*.webp;*.txt;*.md)",),
+    "sheet": ("Bang tinh Excel hoac CSV (*.xlsx;*.csv)",),  # 🏷 nhập danh mục sản phẩm
     "assist": ("Ảnh video và tài liệu (*.png;*.jpg;*.jpeg;*.webp;*.mp4;*.mov;*.webm;*.m4v;*.txt;*.md;*.csv;*.json;*.docx;*.srt;*.vtt)",),
 }
 PICK_MULTI = ("products", "images_multi", "docs", "videos", "cast_refs", "assist", "audios")

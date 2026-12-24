@@ -1,5 +1,6 @@
-﻿- 📦 Làm việc qua MCP = mọi xử lý trên máy chủ, Claude chỉ đưa đầu vào và nhận kết quả:
-  • Công cụ mới upload_link: link tải 1 tệp (ảnh người mẫu, ảnh sản phẩm, video…) từ máy người dùng lên máy chủ — dùng 1 lần, 15 phút, tối đa 2 GB; Claude chạy 1 lệnh curl rồi dùng đường dẫn trên máy chủ làm đầu vào.
-  • Công cụ mới file_link: link tải 1 tệp kết quả trên máy chủ về — dùng 1 lần, 15 phút, chỉ tệp trong thư mục kết quả / tải lên của app.
-  • Link đi qua cùng đường ngrok, truyền theo dòng (tệp lớn không làm đầy bộ nhớ); ghi nhật ký MCP và Nhật ký thao tác.
-- Lời dặn mới cho Claude / Codex: không chạy lệnh, không sửa thư mục / cấu hình trên máy người dùng để làm thay app; đường dẫn trong kết quả là của máy chủ; lỗi phía app báo lại kèm việc cần làm trên máy chủ.
+﻿- 🏷 Danh mục sản phẩm chung (Duyệt & Nhật ký → Danh mục sản phẩm, chỉ Quản trị): tên công ty, logo, danh sách sản phẩm; nhập từ Excel (.xlsx) / CSV; nhãn “Có sử dụng AI” mặc định bật.
+- 🏷 Chèn tên sản phẩm lên ảnh / video (Quản lý bài đăng → nút 🏷): chọn sản phẩm từ danh mục (không gõ tay), kèm tên công ty + logo, nhãn AI; luôn chèn từ bản gốc, bỏ chữ được; video dọc tránh vùng Reels che.
+- 👁 Duyệt bài có ảnh / video phải tick “Đã soát chữ trên hình” (cả khi Quản trị tự đăng / lên lịch); form duyệt hiện ảnh, video cỡ lớn.
+- 📣 Kết nối MCP: công tắc “Claude / Codex tự xác nhận đăng bài” (mặc định tắt) — đăng bài qua MCP không hiện hộp duyệt trên app; Fanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt.
+- MCP: công cụ mới brand_catalog, post_brand.
+- Trợ lý TVC: đăng lên Fanpage cần duyệt báo “Chờ Quản trị duyệt” (trước báo nhầm lỗi Facebook); chỉ được đọc dữ liệu NNV MCP.

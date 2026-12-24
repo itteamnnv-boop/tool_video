@@ -183,9 +183,21 @@ def foreign_tool(tool: str) -> bool:
     return not (tool.startswith(f"mcp__{FB_SERVER}__") or ads_mcp(tool) or "nnv" in tool.lower())
 
 
+# 🗄 NNV MCP (dữ liệu công ty): Trợ lý TVC chỉ được ĐỌC — chặn mọi công cụ ghi / sửa / xoá / duyệt báo cáo / tạo việc
+NNV_WRITE = re.compile(r"__(insert|update|delete|replace|drop|rename|create|upsert|bulk|work_report_review$|"
+                       r"work_report_request_supplement$|work_report_upsert|work_task_create$)", re.I)
+
+
+def nnv_write(tool: str) -> bool:
+    return tool.startswith("mcp__") and "nnv" in tool.lower() and bool(NNV_WRITE.match("__" + tool.rsplit("__", 1)[-1]))
+
+
 def hard_block(tool: str, data: dict) -> str:
     """Lý do chặn TUYỆT ĐỐI (kể cả chế độ tự động hay settings người dùng đã cho phép); được → ""."""
     data = data if isinstance(data, dict) else {}
+    if nnv_write(tool):
+        return (f"Công cụ {tool} GHI vào dữ liệu công ty (NNV MCP). Trợ lý TVC chỉ được ĐỌC (find / aggregate / count…) — "
+                "không thêm, sửa, xoá, duyệt báo cáo hay tạo việc. Không thử lại.")
     if tool.startswith(REMOTE_CHROME) or foreign_tool(tool):
         return (f"Công cụ {tool} không thuộc app (có thể điều khiển Chrome / tài khoản khác, kể cả trên máy cá nhân). "
                 + ONLY_APP_ACCOUNTS)
@@ -732,7 +744,9 @@ class TvcClaude:
         return ""
 
     def _blocked(self, tool: str) -> None:
-        self._add({"role": "system", "text": f"⛔ Đã chặn {tool}: chỉ dùng tài khoản / profile trình duyệt của app."})
+        why = "Trợ lý TVC chỉ được đọc dữ liệu NNV, không ghi / sửa / xoá." if nnv_write(tool) else \
+            "chỉ dùng tài khoản / profile trình duyệt của app."
+        self._add({"role": "system", "text": f"⛔ Đã chặn {tool}: {why}"})
 
     async def _pre_tool(self, inp: dict, tool_use_id, ctx) -> dict:
         """Hook PreToolUse: chạy cho MỌI công cụ, kể cả khi settings Claude của tài khoản Windows đã "allow" sẵn
@@ -878,7 +892,10 @@ class TvcClaude:
                 self._update(ok["msg_id"], answered=f"✗ Lỗi đăng: {str(exc)[:300]}")
                 self._project_changed()
                 return text({"error": str(exc)}, True)
-            self._update(ok["msg_id"], answered=f"✓ Đã đăng lên {out['page']}", url=out.get("url", ""))
+            if out.get("status") == "pending":
+                self._update(ok["msg_id"], answered=f"🕘 Chờ Quản trị duyệt — {out['page']}")
+            else:
+                self._update(ok["msg_id"], answered=f"✓ Đã đăng lên {out['page']}", url=out.get("url", ""))
             self._project_changed()
             return text(out)
 

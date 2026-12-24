@@ -56,6 +56,7 @@ SOURCES = {"manual": "Tạo tay", "quick": "Đăng nhanh (Fanpage)", "library": 
 REVIEW_WHEN = ("now", "app", "at")  # bài chờ duyệt: đăng ngay / app tự đăng lúc… / hẹn giờ trên Facebook
 MAX_POSTS = 3000
 MAX_FILES = 10
+ORIG = "orig"  # 🏷 media/<id>/orig/: bản gốc ảnh / video trước khi chèn tên sản phẩm (đóng lại luôn từ bản này)
 _LOCK = threading.RLock()  # chung mọi PostStore (API, Workflow, Chiến dịch cùng ghi posts.json)
 
 
@@ -122,12 +123,27 @@ class PostStore:
         for old in folder.iterdir():  # bỏ file không còn dùng
             if old.name not in names and old.is_file():
                 old.unlink()
+        orig = folder / ORIG
+        if orig.is_dir():  # 🏷 bản gốc (trước khi chèn chữ) của file đã bỏ khỏi bài
+            for old in orig.iterdir():
+                if old.name not in names:
+                    old.unlink(missing_ok=True)
         return names
 
     def public(self, post: dict) -> dict:
-        files = [{"name": n, "url": f"/post-media/{post['id']}/{n}", "path": str(MEDIA_DIR / post["id"] / n),
-                  "video": Path(n).suffix.lower() in VIDEO_EXT, "exists": (MEDIA_DIR / post["id"] / n).is_file()}
-                 for n in post.get("files") or []]
+        files = []
+        for n in post.get("files") or []:
+            f = MEDIA_DIR / post["id"] / n
+            try:  # ?v= đổi khi file đổi (chèn chữ / bỏ chữ) → trình duyệt không giữ ảnh cũ
+                v, ok = f"?v={f.stat().st_mtime_ns // 1_000_000 % 10 ** 10}", f.is_file()
+            except OSError:
+                v, ok = "", False
+            files.append({"name": n, "url": f"/post-media/{post['id']}/{n}{v}", "path": str(f),
+                          "video": Path(n).suffix.lower() in VIDEO_EXT, "exists": ok,
+                          "branded": (MEDIA_DIR / post["id"] / ORIG / n).is_file()})
+        brand = post.get("brand")
+        if brand:  # file thêm vào sau lần chèn chữ → chưa có chữ
+            brand = {**brand, "missing": sum(1 for m in files if not m["branded"])}
         pubs = post.get("publishes") or []
         ok = [p for p in pubs if p.get("post_id") or p.get("url")]
         sch = post.get("schedule")
@@ -136,7 +152,7 @@ class PostStore:
         rv = post.get("review")
         if rv:
             rv = {**rv, "when_text": datetime.fromtimestamp(rv["at"]).strftime("%H:%M %d/%m/%Y") if rv.get("at") else ""}
-        return {**post, "schedule": sch, "review": rv, "media": files, "type_label": POST_TYPES.get(post.get("kind"), post.get("kind", "")),
+        return {**post, "schedule": sch, "review": rv, "media": files, "brand": brand, "type_label": POST_TYPES.get(post.get("kind"), post.get("kind", "")),
                 "source_label": SOURCES.get(post.get("source"), post.get("source", "")),
                 "posted_count": len(ok), "last_publish": pubs[-1] if pubs else None}
 
@@ -179,12 +195,8 @@ class PostStore:
             before = (post.get("caption"), post.get("kind"), post.get("link"), list(post.get("files") or []))
             post.update(title=title or caption[:60] or link[:60] or "Bài đăng", caption=caption, kind=kind, link=link,
                         files=self._copy_media(pid, files), updated_at=now())
-            sch = post.get("schedule") or {}
-            changed = before != (post["caption"], post["kind"], post["link"], post["files"])
-            if changed and sch.get("approved_by") and not sch.get("running") and not post_review.can_publish():
-                # 📝 nội dung đã duyệt bị sửa bởi người không duyệt được → lịch cũ hết hiệu lực, chờ Quản trị duyệt lại
-                self._pending_fields(post, sch.get("page_ids") or [], sch.get("pages") or [], "app", sch.get("at"),
-                                     "Sửa bài đã duyệt")
+            if before != (post["caption"], post["kind"], post["link"], post["files"]):
+                self._changed(post, "Sửa bài đã duyệt")
             self._save(posts)
         if post.get("status") == "pending":
             post_review.changed()
@@ -477,8 +489,93 @@ class PostStore:
     def _approved(p: dict, by: str) -> None:
         """Bài chờ duyệt vừa được đăng / lên lịch thành công → ghi ai duyệt, bỏ yêu cầu duyệt."""
         if p.get("review") or p.get("status") == "pending":
-            p["reviewed"] = {"ok": True, "by": by, "at": now()}
+            p["reviewed"] = {"ok": True, "by": by, "at": now(), "text_checked": bool(p.get("text_check"))}
             p.pop("review", None)
+
+    def _changed(self, p: dict, why: str) -> None:
+        """Nội dung / ảnh của bài vừa đổi: bỏ dấu “đã soát chữ”; bài đã duyệt mà người sửa không duyệt được → lịch cũ hết
+        hiệu lực, quay lại Chờ duyệt (Quản trị xem lại)."""
+        p.pop("text_check", None)
+        sch = p.get("schedule") or {}
+        if sch.get("approved_by") and not sch.get("running") and not post_review.can_publish():
+            self._pending_fields(p, sch.get("page_ids") or [], sch.get("pages") or [], "app", sch.get("at"), why)
+
+    # ------------------------------------------------------------------ 🏷 chèn tên sản phẩm / công ty + nhãn AI
+    def has_media(self, pid: str) -> bool:
+        post = next((p for p in self._load() if p["id"] == pid), None)
+        return bool(post and post.get("kind") not in ("text", "link") and post.get("files"))
+
+    def text_ok(self, pid: str, by: str) -> dict:
+        """Quản trị đã soát chữ trên ảnh / video của bài (tên công ty, tên sản phẩm đúng) — ghi lại trước khi duyệt."""
+        return self._update(pid, lambda p: p.__setitem__("text_check", {"by": by, "at": now()}))
+
+    def brand(self, pid: str, opts: dict) -> dict:
+        """Đóng tên sản phẩm / công ty (từ danh mục chung) + nhãn “Có sử dụng AI” lên mọi ảnh / video của bài. Luôn đóng
+        từ bản gốc (media/<id>/orig/) → đóng lại / đổi sản phẩm không bị chồng chữ; bỏ chữ = chép bản gốc về."""
+        from . import brand_overlay
+
+        try:
+            sp = brand_overlay.spec(opts)
+        except brand_overlay.BrandError as exc:
+            raise PostError(str(exc)) from None
+        post = next((p for p in self._load() if p["id"] == pid), None)
+        if post is None:
+            raise PostError("Không tìm thấy bài đăng")
+        if (post.get("schedule") or {}).get("running"):
+            raise PostError("Bài đang được đăng — chờ xong rồi chèn chữ")
+        names = [n for n in post.get("files") or [] if Path(n).suffix.lower() in IMAGE_EXT | VIDEO_EXT]
+        if not names or post.get("kind") in ("text", "link"):
+            raise PostError("Bài không có ảnh / video để chèn chữ")
+        folder = MEDIA_DIR / pid
+        orig = folder / ORIG
+        orig.mkdir(parents=True, exist_ok=True)
+        for n in names:
+            cur, keep, tmp = folder / n, orig / n, folder / f"~brand_{n}"
+            if not keep.is_file():
+                if not cur.is_file():
+                    raise PostError(f"Thiếu file của bài: {n} — sửa bài và chọn lại ảnh / video")
+                shutil.copy2(cur, keep)
+            try:
+                brand_overlay.stamp(keep, tmp, sp)
+                tmp.replace(cur)
+            except brand_overlay.BrandError as exc:
+                raise PostError(str(exc)) from None
+            except Exception as exc:  # ảnh hỏng, ffmpeg lỗi…
+                raise PostError(f"Không chèn được chữ lên {n}: {str(exc)[:300]}") from None
+            finally:
+                tmp.unlink(missing_ok=True)
+        info = {k: sp[k] for k in ("product_id", "product", "line", "company", "ai_label", "position")}
+        info.update(logo=bool(sp["logo"]), by=who(), at=now())
+
+        def apply(p):
+            p["brand"] = info
+            self._changed(p, "Chèn chữ lên bài đã duyệt")
+
+        post = self._update(pid, apply)
+        post_review.changed()
+        return self.public(post)
+
+    def unbrand(self, pid: str) -> dict:
+        """Bỏ chữ đã chèn: chép bản gốc về, xoá thư mục bản gốc."""
+        folder = MEDIA_DIR / pid
+        orig = folder / ORIG
+        post = next((p for p in self._load() if p["id"] == pid), None)
+        if post is None:
+            raise PostError("Không tìm thấy bài đăng")
+        if (post.get("schedule") or {}).get("running"):
+            raise PostError("Bài đang được đăng — chờ xong rồi bỏ chữ")
+        for n in post.get("files") or []:
+            if (orig / n).is_file():
+                shutil.copy2(orig / n, folder / n)
+        shutil.rmtree(orig, ignore_errors=True)
+
+        def apply(p):
+            p.pop("brand", None)
+            self._changed(p, "Bỏ chữ trên bài đã duyệt")
+
+        post = self._update(pid, apply)
+        post_review.changed()
+        return self.public(post)
 
     def reject(self, pid: str, by: str = "") -> dict:
         """Từ chối bài chờ duyệt: không đăng, giữ bài trong danh sách (sửa rồi đăng tay vẫn được)."""

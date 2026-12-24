@@ -149,9 +149,18 @@ class TvcFacebook:
 
         self.posts._update(post_id, apply)
         res = self.posts.publish(post_id, [page_id], True)
+        page = next((p["name"] for p in self.pages() if p["id"] == page_id), page_id)
+        if res.get("pending"):  # 📝 Fanpage cần Quản trị duyệt → bài vào Chờ duyệt (không phải lỗi)
+            self._write_meta(proj, kind=kind, caption=caption, page_id=page_id, page=page, status="pending", url="",
+                             error="")
+            if caption != meta.get("caption"):
+                (proj / FB_DIR / "bai_viet.md").write_text(caption, "utf-8")
+            self.on_change()
+            return {"status": "pending", "page": page, "url": "", "post_id": post_id,
+                    "note": "Fanpage cần Quản trị duyệt: bài ở Chờ duyệt (Quản lý bài đăng), lên Facebook sau khi được "
+                            "duyệt. Không gọi lại fb_publish."}
         ok = [r for r in res.get("results") or [] if r.get("post_id") or r.get("url")]
         err = "; ".join(r.get("error") for r in res.get("results") or [] if r.get("error"))
-        page = next((p["name"] for p in self.pages() if p["id"] == page_id), page_id)
         self._write_meta(proj, kind=kind, caption=caption, page_id=page_id, page=page,
                          status="posted" if ok else "error", url=(ok[0].get("url") if ok else ""), error=err[:500],
                          fb_post_id=(ok[0].get("post_id") if ok else ""))  # Reels: có thể là id video → tvc_ads tra lại

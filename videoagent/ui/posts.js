@@ -18,6 +18,7 @@
   };
   // giá trị cho <input type="datetime-local"> theo giờ máy
   const localInput = sec => { const d = new Date(sec * 1000); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+  const hasMedia = p => !['text', 'link'].includes(p.kind) && (p.media || []).length > 0;
 
   async function show() {
     await load();
@@ -84,11 +85,13 @@
         <div class="ps-tags"><span class="ps-status ${esc(p.status)}">${esc(STATUS[p.status] || p.status)}</span>
           <span class="ps-type" title="${esc(p.type_label)}">${esc(String(p.type_label).replace(/\s*\(.*\)\s*$/, ''))}</span>
           <span class="ps-icons">${last && last.url ? '<button class="ps-ic" data-act="open" type="button" title="Mở bài trên Facebook">↗</button>' : ''}
+            ${hasMedia(p) ? '<button class="ps-ic" data-act="brand" type="button" title="Chèn tên sản phẩm / công ty + nhãn “Có sử dụng AI” lên ảnh, video (chọn từ danh mục chung)">🏷</button>' : ''}
             ${window.SpaceUI && window.SpaceUI.can() ? '<button class="ps-ic" data-act="transfer" type="button" title="Chuyển cho tài khoản khác">⇄</button>' : ''}
             <button class="ps-ic ps-del" data-act="delete" type="button" title="Xoá khỏi danh sách (không xoá bài trên Facebook)">🗑</button></span></div>
         <b class="ps-title" title="${esc(p.title)}">${esc(p.title)}</b>
         <p class="ps-caption">${esc(p.caption || '(không có chữ)')}</p>
         <small class="muted">${esc(p.source_label)}${p.source_name ? ' · ' + esc(p.source_name) : ''}</small>
+        ${p.brand ? `<small class="ps-brand">🏷 ${esc(p.brand.product || p.brand.company || '')}${p.brand.ai_label ? ' · nhãn AI' : ''}${p.brand.missing ? ` · <span class="warn-text">${p.brand.missing} tệp chưa chèn</span>` : ''}</small>` : ''}
         <small class="muted">${p.posted_count ? `Đã đăng ${p.posted_count} lần · ` : ''}${lastText}</small>
         ${p.schedule ? `<div class="ps-sched ${p.status === 'missed' ? 'missed' : ''}">
             <b>⏰ ${esc(p.schedule.when)}</b><span data-left="${p.schedule.at}">${p.status === 'missed' ? 'lỡ lịch — chưa đăng' : left(p.schedule.at)}</span>
@@ -145,6 +148,7 @@
       if (act === 'edit') return openEditor(post);
       if (act === 'transfer') return window.SpaceUI.transfer('post', post.id, async () => { await load(); render(); });  // 🗂
       if (act === 'publish') return openPublish(post);
+      if (act === 'brand') return openBrand(post);
       if (act === 'open') return api('open_url', post.last_publish.url);
       if (act === 'now') {
         const pages = (post.schedule.pages || []).join(', ');
@@ -254,6 +258,9 @@
     const nextHour = Math.ceil(Date.now() / 3600000) * 3600 + 3600;  // mặc định: tròn giờ sau
     const rv = post.status === 'pending' ? post.review : null;  // bài chờ duyệt → điền sẵn Fanpage + thời điểm khối đăng đã chọn
     const minAt = w => Date.now() / 1000 + (w === 'at' ? 11 * 60 : 60);
+    // 🏷 Quản trị tự đăng bài có ảnh / video lên page cần duyệt → phải soát chữ trên hình (máy chủ cũng kiểm)
+    const textCheck = () => { const r = P.review || {}; return !!r.approver && r.all !== false && hasMedia(post)
+      && [...st.pages].some(id => !(r.off || []).map(String).includes(String(id))); };
     const st = sch ? { pages: new Set(sch.page_ids), when: 'app', at: localInput(sch.at > Date.now() / 1000 + 60 ? sch.at : nextHour) }  // lỡ lịch → gợi ý giờ mới
       : rv ? { pages: new Set((rv.page_ids || []).filter(id => pages.some(p => p.id === id))),
         when: rv.when === 'at' && !canSchedule ? 'app' : (rv.when || 'now'), at: localInput(rv.at && rv.at > minAt(rv.when) ? rv.at : nextHour) }
@@ -278,6 +285,9 @@
             <span class="muted" id="psAtLeft">${st.at && !isNaN(new Date(st.at)) ? left(new Date(st.at).getTime() / 1000) : ''}</span></div>` : ''}
           ${st.when === 'app' ? '<small class="muted">Mở app trễ hơn giờ hẹn quá 15 phút thì bài KHÔNG tự đăng — chuyển “Lỡ lịch” để bạn quyết định.</small>' : ''}</div>
         ${post.posted_count ? `<div class="field"><span>Đã đăng trước đó</span><div class="ps-history">${historyHtml(post)}</div></div>` : ''}
+        ${textCheck() ? `<div class="ps-gallery">${post.media.filter(m => m.exists).map(m => m.video ? `<video src="${esc(m.url)}" controls preload="metadata"></video>`
+            : `<img src="${esc(thumbUrl(m.url, 1024))}" alt="" loading="lazy">`).join('')}</div>
+          <label class="check ps-confirm ps-textok"><input type="checkbox" id="psTextOk" ${st.textOk ? 'checked' : ''}> <span><b>👁 Đã soát chữ trên hình</b> — tên công ty / sản phẩm đúng chính tả${post.brand ? '' : ' · bài chưa chèn tên sản phẩm (nút 🏷)'}</span></label>` : ''}
         ${needsReview([...st.pages]) ? '<div class="ps-sched ps-review"><b>📥 Cần Quản trị duyệt</b><small>Bấm nút dưới để gửi duyệt — bài lên Facebook (đúng Fanpage + thời điểm đã chọn) sau khi Quản trị duyệt.</small></div>' : ''}
         <label class="check ps-confirm"><input type="checkbox" id="psConfirm"> <span>Tôi xác nhận ${needsReview([...st.pages]) ? 'gửi duyệt' : st.when === 'now' ? 'đăng' : st.when === 'app' ? 'lên lịch đăng' : 'hẹn giờ'} bài này lên <b>${n}</b> Fanpage</span></label>
         <div class="modal-foot ps-foot"><button class="btn ghost" data-close type="button">Huỷ</button>
@@ -290,6 +300,7 @@
       const t = e.target;
       if (t.dataset.page) { if (t.checked) st.pages.add(t.dataset.page); else st.pages.delete(t.dataset.page); return draw(); }
       if (t.name === 'psWhen') { st.when = t.value; return draw(); }
+      if (t.id === 'psTextOk') { st.textOk = t.checked; return; }
       if (t.id === 'psAt') { st.at = t.value; const l = $('#psAtLeft'); if (l) l.textContent = isNaN(new Date(st.at)) ? '' : left(new Date(st.at).getTime() / 1000); }
     };
     box.onclick = async e => {
@@ -299,6 +310,8 @@
       if (t.dataset.close !== undefined) return closeModal();
       if (t.dataset.go === undefined) return;
       if (!$('#psConfirm').checked) return toast('Tick ô xác nhận trước khi đăng', 'warn');
+      const textOk = textCheck() && st.textOk === true;
+      if (textCheck() && !textOk) return toast('Xem kỹ chữ trên ảnh / video rồi tick “Đã soát chữ trên hình”', 'warn');
       let at = null;
       if (st.when !== 'now') {
         const ms = new Date(st.at).getTime();
@@ -307,7 +320,7 @@
       }
       if (st.when === 'app') {
         t.disabled = true;
-        const res = await api('post_schedule', post.id, [...st.pages], at, true);
+        const res = await api('post_schedule', post.id, [...st.pages], at, true, textOk);
         if (!res.ok) { draw(); return toast(res.error, 'error'); }
         closeModal();
         if (res.post.status === 'pending') { P.filter = 'pending'; await load(); render(); return toast('📥 Đã gửi Quản trị duyệt lịch đăng', 'warn'); }
@@ -316,7 +329,7 @@
         return toast(`Đã lên lịch đăng lúc ${res.post.schedule.when} lên ${st.pages.size} Fanpage`, 'ok');
       }
       t.disabled = true; t.textContent = 'Đang đăng…';
-      const res = await api('post_publish', post.id, [...st.pages], true, at);
+      const res = await api('post_publish', post.id, [...st.pages], true, at, textOk);
       if (!res.ok) { draw(); return toast(res.error, 'error'); }
       if (res.result.pending) { closeModal(); P.filter = 'pending'; await load(); render(); return toast('📥 Đã gửi Quản trị duyệt — bài lên Facebook sau khi được duyệt', 'warn'); }
       const ok = res.result.results.filter(r => !r.error).length;
@@ -325,6 +338,68 @@
       await load(); render();
       toast(bad.length ? `Đăng được ${ok}/${res.result.results.length} Fanpage — lỗi: ${bad.map(b => `${b.page}: ${b.error}`).join('; ')}`
         : `${at ? 'Đã hẹn giờ' : 'Đã đăng'} lên ${ok} Fanpage`, bad.length ? (ok ? 'warn' : 'error') : 'ok');
+    };
+  }
+
+  // ------------------------------------------------------------ 🏷 chèn tên sản phẩm / công ty / nhãn AI (từ danh mục chung)
+  async function openBrand(post) {
+    const res = await api('brand_catalog_get');
+    if (!res.ok) return toast(res.error, 'error');
+    const c = res.catalog, b = post.brand || {};
+    const st = { product_id: b.product_id || '', company: post.brand ? !!b.company : !!c.company,
+                 ai_label: post.brand ? !!b.ai_label : c.ai_label_default !== false, position: b.position || 'bottom' };
+    const video = post.media.some(m => m.video);
+    const draw = () => {
+      $('#psBrand').innerHTML = `
+        ${!c.products.length && !c.company ? '<div class="warn-text">Quản trị chưa nhập danh mục sản phẩm (màn Duyệt &amp; Nhật ký → 🏷 Danh mục sản phẩm).</div>' : ''}
+        <div class="field"><span>Sản phẩm — chọn từ danh mục chung (không gõ tay tên)</span>
+          ${c.products.length > 6 ? '<input type="search" data-bq placeholder="Tìm sản phẩm…">' : ''}
+          <div class="ps-blist">
+            <label class="ps-bopt ${!st.product_id ? 'on' : ''}"><input type="radio" name="psProd" value="" ${!st.product_id ? 'checked' : ''}> <i>Không chèn tên sản phẩm</i></label>
+            ${c.products.map(p => `<label class="ps-bopt ${st.product_id === p.id ? 'on' : ''}" data-btext="${esc(`${p.name} ${p.line || ''}`.toLowerCase())}">
+              <input type="radio" name="psProd" value="${esc(p.id)}" ${st.product_id === p.id ? 'checked' : ''}> <b>${esc(p.name)}</b>${p.line ? `<small>${esc(p.line)}</small>` : ''}</label>`).join('')}
+          </div></div>
+        <label class="check"><input type="checkbox" data-b="company" ${st.company ? 'checked' : ''} ${c.company ? '' : 'disabled'}> Hiện tên công ty${c.company ? `: <b>${esc(c.company)}</b>${c.logo ? ' + logo' : ''}` : ' (Quản trị chưa đặt)'}</label>
+        <label class="check"><input type="checkbox" data-b="ai_label" ${st.ai_label ? 'checked' : ''}> Nhãn “${esc(c.ai_label_text || 'Có sử dụng AI')}” ở góc</label>
+        <div class="ps-whens ps-bpos">${[['bottom', '⬇ Dải chữ ở dưới'], ['top', '⬆ Dải chữ ở trên']].map(([k, t]) => `<label class="ps-wopt ${st.position === k ? 'on' : ''}">
+          <input type="radio" name="psPos" value="${k}" ${st.position === k ? 'checked' : ''}> <b>${t}</b></label>`).join('')}</div>
+        <small class="muted">Chèn lên ${post.media.length} ảnh / video của bài, luôn từ bản gốc (chèn lại không chồng chữ). ${video ? 'Video được xử lý lại trên máy chủ — mất vài giây đến vài phút. ' : ''}Bài đã duyệt mà sửa → quay lại Chờ duyệt.</small>
+        <div class="modal-foot ps-foot"><button class="btn ghost" data-close type="button">Huỷ</button>
+          ${post.brand ? '<button class="btn ghost" data-unbrand type="button">↺ Bỏ chữ đã chèn</button>' : ''}
+          <button class="btn primary" data-go type="button">🏷 Chèn chữ</button></div>`;
+    };
+    openModal('CHÈN TÊN SẢN PHẨM', post.title, '<div id="psBrand" class="ps-publish ps-brandbox"></div>', true);
+    draw();
+    const box = $('#psBrand');
+    box.oninput = e => {
+      if (e.target.dataset.bq === undefined) return;
+      const v = e.target.value.trim().toLowerCase();
+      box.querySelectorAll('[data-btext]').forEach(l => { l.style.display = !v || l.dataset.btext.includes(v) ? '' : 'none'; });
+    };
+    box.onchange = e => {
+      const t = e.target;
+      if (t.name === 'psProd') { st.product_id = t.value; box.querySelectorAll('.ps-bopt').forEach(l => l.classList.toggle('on', l.contains(t))); }
+      else if (t.name === 'psPos') { st.position = t.value; box.querySelectorAll('.ps-bpos .ps-wopt').forEach(l => l.classList.toggle('on', l.contains(t))); }
+      else if (t.dataset.b) st[t.dataset.b] = t.checked;
+    };
+    box.onclick = async e => {
+      const t = e.target.closest('button');
+      if (!t) return;
+      if (t.dataset.close !== undefined) return closeModal();
+      if (t.dataset.unbrand !== undefined) {
+        if (!confirm('Bỏ chữ đã chèn — trả lại ảnh / video gốc?')) return;
+        t.disabled = true;
+        const r = await api('post_unbrand', post.id);
+        if (!r.ok) { t.disabled = false; return toast(r.error, 'error'); }
+        closeModal(); await load(); render(); return toast('Đã bỏ chữ — ảnh / video về bản gốc', 'ok');
+      }
+      if (t.dataset.go === undefined) return;
+      if (!st.product_id && !st.company && !st.ai_label) return toast('Chọn sản phẩm, hoặc bật tên công ty / nhãn AI', 'warn');
+      t.disabled = true; t.textContent = video ? 'Đang xử lý video…' : 'Đang chèn…';
+      const r = await api('post_brand', post.id, { product_id: st.product_id, company: st.company, ai_label: st.ai_label, position: st.position });
+      if (!r.ok) { t.disabled = false; t.textContent = '🏷 Chèn chữ'; return toast(r.error, 'error'); }
+      closeModal(); await load(); render();
+      toast('🏷 Đã chèn chữ — xem lại ảnh / video trước khi đăng', 'ok');
     };
   }
 
