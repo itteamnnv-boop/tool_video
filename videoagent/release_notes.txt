@@ -1,4 +1,2 @@
-﻿- 🌍 Claude Code / Codex trên máy cá nhân nối vào app trên máy chủ qua link ngrok: Quản trị bật "Cho nối từ máy khác qua ngrok" ở Kết nối MCP → địa chỉ https://<ngrok>/mcp (vẫn bắt buộc đúng mã bí mật; sai mã 10 lần / 1 địa chỉ → khoá 15 phút). Mặc định tắt.
-- 🔑 Nút "Lấy lệnh kết nối" trên Giao diện Web (chỉ Quản trị, nhập lại mật khẩu, ghi Nhật ký thao tác): hiện lệnh claude mcp add có mã để dán vào Terminal trên máy mình. Trên web ẩn các nút chỉ chạy trên máy chủ (Thêm vào Claude Code / Codex / Chép lệnh).
-- Nhật ký và hộp duyệt ghi rõ lời gọi "qua Internet (địa chỉ)". Quyền giữ nguyên: tốn lượt / đăng bài / quảng cáo vẫn chờ duyệt.
-- Sửa: Nhật ký thao tác không còn ghi mật khẩu / mã vào cột "đối tượng" với lệnh nhạy cảm.
+﻿- Trợ lý TVC: Claude riêng của app chưa đăng nhập → báo rõ bằng tiếng Việt cách đăng nhập (cửa sổ app trên máy chủ → Cài đặt công cụ → Claude Code → Đăng nhập) và đúng thư mục app dùng, thay cho lỗi "Not logged in". Lời gọi qua MCP / Giao diện Web cũng nhận được hướng dẫn này.
+- (Từ 1.0.41) Claude Code / Codex trên máy cá nhân nối vào app trên máy chủ qua link ngrok: Kết nối MCP → "Cho nối từ máy khác qua ngrok" + nút "Lấy lệnh kết nối" (chỉ Quản trị).

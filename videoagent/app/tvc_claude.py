@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import threading
@@ -454,6 +455,7 @@ class TvcClaude:
         text = str(text or "").strip()
         if not text:
             raise ValueError("Nhập nội dung")
+        self._check_login()
         with self._lock:
             if self._chat is None:
                 self.new_chat()
@@ -467,6 +469,20 @@ class TvcClaude:
         self._loop.call_soon_threadsafe(self._queue.put_nowait, text)
         self._status()
         return self.state()
+
+    @staticmethod
+    def _check_login() -> None:
+        """Claude riêng của app (CLAUDE_CONFIG_DIR = <DATA_DIR>/claude) chưa đăng nhập → báo rõ cách đăng nhập thay cho
+        lỗi "Not logged in" của Claude CLI (gọi qua MCP / Web cũng nhận được câu này)."""
+        if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            return
+        from .server_mode import claude_dir, claude_logged_in
+
+        if not os.environ.get("CLAUDE_CONFIG_DIR") or claude_logged_in():
+            return
+        raise RuntimeError(f"Claude của app chưa đăng nhập (thư mục {claude_dir()}). Quản trị mở cửa sổ app trên máy chủ → "
+                           "🧰 Cài đặt công cụ → Claude Code → Đăng nhập (gõ /login trong cửa sổ hiện ra). Đăng nhập Claude "
+                           "ở thư mục khác (~/.claude, %APPDATA%) app không dùng được.")
 
     def _ensure_session(self) -> None:
         with self._lock:
