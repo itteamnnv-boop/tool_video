@@ -1,2 +1,5 @@
-﻿- Trợ lý TVC: Claude riêng của app chưa đăng nhập → báo rõ bằng tiếng Việt cách đăng nhập (cửa sổ app trên máy chủ → Cài đặt công cụ → Claude Code → Đăng nhập) và đúng thư mục app dùng, thay cho lỗi "Not logged in". Lời gọi qua MCP / Giao diện Web cũng nhận được hướng dẫn này.
-- (Từ 1.0.41) Claude Code / Codex trên máy cá nhân nối vào app trên máy chủ qua link ngrok: Kết nối MCP → "Cho nối từ máy khác qua ngrok" + nút "Lấy lệnh kết nối" (chỉ Quản trị).
+﻿- 📦 Làm việc qua MCP = mọi xử lý trên máy chủ, Claude chỉ đưa đầu vào và nhận kết quả:
+  • Công cụ mới upload_link: link tải 1 tệp (ảnh người mẫu, ảnh sản phẩm, video…) từ máy người dùng lên máy chủ — dùng 1 lần, 15 phút, tối đa 2 GB; Claude chạy 1 lệnh curl rồi dùng đường dẫn trên máy chủ làm đầu vào.
+  • Công cụ mới file_link: link tải 1 tệp kết quả trên máy chủ về — dùng 1 lần, 15 phút, chỉ tệp trong thư mục kết quả / tải lên của app.
+  • Link đi qua cùng đường ngrok, truyền theo dòng (tệp lớn không làm đầy bộ nhớ); ghi nhật ký MCP và Nhật ký thao tác.
+- Lời dặn mới cho Claude / Codex: không chạy lệnh, không sửa thư mục / cấu hình trên máy người dùng để làm thay app; đường dẫn trong kết quả là của máy chủ; lỗi phía app báo lại kèm việc cần làm trên máy chủ.

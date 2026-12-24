@@ -56,11 +56,17 @@ OPEN_NOTE = "Mở thư mục / tệp chỉ làm được trên máy chạy app"
 QUIET_ADMIN_BOOT = {"setup_check_bg", "mcp_server_boot"}
 # 🌍 /mcp: chuyển tiếp Claude Code / Codex ở máy khác (qua ngrok) → cổng MCP 127.0.0.1 của app (mã bí mật do cổng MCP kiểm)
 MCP_PATH = "/mcp"
+MCP_UPLOAD_MAX = 2 * 1024 ** 3 + 1024  # /mcp/up/<vé>: tệp tải lên (cổng MCP tự giới hạn 2 GB)
 MCP_MAX_BODY = 16 * 1024 ** 2
 MCP_MAX_FAILS, MCP_LOCK_SECS = 10, 900  # sai mã 10 lần / 1 địa chỉ → khoá 15 phút
 MCP_FWD = ("authorization", "content-type", "accept", "mcp-session-id", "mcp-protocol-version", "last-event-id",
            "user-agent")
 MCP_HOP = {"connection", "keep-alive", "transfer-encoding", "content-length", "date", "server"}
+_HOST_RE = re.compile(r"[A-Za-z0-9.\-]+(:\d{1,5})?")
+
+
+def is_mcp(path: str) -> bool:
+    return path == MCP_PATH or path.startswith(MCP_PATH + "/")
 
 
 class WebAccessError(Exception):
@@ -682,7 +688,7 @@ def make_handler(web: WebAccess):
         # ---- GET
         def do_GET(self) -> None:  # noqa: N802
             path = unquote(urlsplit(self.path).path)
-            if path == MCP_PATH:
+            if is_mcp(path):
                 return self._mcp_proxy("GET")
             if path == "/login":
                 return self._send_file(UI_DIR / "weblogin.html")
@@ -775,7 +781,7 @@ def make_handler(web: WebAccess):
         def do_POST(self) -> None:  # noqa: N802
             parts = urlsplit(self.path)
             path = unquote(parts.path)
-            if path == MCP_PATH:  # Claude Code / Codex: không có phiên web, xác thực bằng mã bí mật MCP
+            if is_mcp(path):  # Claude Code / Codex: không có phiên web, xác thực bằng mã bí mật MCP / vé tải tệp
                 return self._mcp_proxy("POST")
             if not self._same_origin():
                 self._drain()
@@ -906,10 +912,25 @@ def make_handler(web: WebAccess):
             return self._json({"ok": True, "path": str(target)})
 
         def do_DELETE(self) -> None:  # noqa: N802 — MCP: đóng phiên
-            if unquote(urlsplit(self.path).path) == MCP_PATH:
+            if is_mcp(unquote(urlsplit(self.path).path)):
                 return self._mcp_proxy("DELETE")
             self._drain()
             return self._json({"ok": False, "error": "Không có"}, 404)
+
+        def do_PUT(self) -> None:  # noqa: N802 — MCP: tải tệp lên bằng link dùng 1 lần (curl -T)
+            if is_mcp(unquote(urlsplit(self.path).path)):
+                return self._mcp_proxy("PUT")
+            self._drain()
+            return self._json({"ok": False, "error": "Không có"}, 404)
+
+        def _mcp_base(self) -> str:
+            """Địa chỉ gốc Claude đã gọi (https://<ngrok> / http://<máy chủ>:<cổng>) → link tải tệp trả đúng đường này."""
+            proto = self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() if self._via_tunnel() else ""
+            host = (self.headers.get("X-Forwarded-Host", "").split(",")[0].strip() if self._via_tunnel() else "") \
+                or self.headers.get("Host", "").strip()
+            if proto not in ("http", "https"):
+                proto = "http"
+            return f"{proto}://{host}" if _HOST_RE.fullmatch(host) else ""
 
         # ---- 🌍 /mcp → cổng MCP của app
         def _mcp_req_body(self) -> bytes | None:
@@ -936,6 +957,8 @@ def make_handler(web: WebAccess):
 
             mcps = getattr(web.api, "_mcp_server_obj", None)
             ip = self._ip()
+            parts = urlsplit(self.path)
+            path = unquote(parts.path)
             if mcps is None or not mcps.remote() or not mcps.running():
                 self._drain()
                 why = ("Quản trị chưa bật “Cho nối qua ngrok” ở Kết nối MCP" if mcps is None or not mcps.remote()
@@ -948,8 +971,20 @@ def make_handler(web: WebAccess):
                 self._drain()
                 self._xh = [("Retry-After", str(wait))]
                 return self._json({"error": "Sai mã quá nhiều lần — tạm khoá"}, 429)
+            stream_len = -1  # PUT (tải tệp lên): chuyển thẳng từng mẩu, không giữ cả tệp trong bộ nhớ
             body = b""
-            if method == "POST":
+            if method == "PUT":
+                try:
+                    stream_len = int(self.headers.get("Content-Length") or -1)
+                except ValueError:
+                    stream_len = -1
+                if stream_len < 0:
+                    self.close_connection = True
+                    return self._json({"error": "Thiếu Content-Length (dùng curl -T <tệp> <link>)"}, 411)
+                if stream_len > MCP_UPLOAD_MAX:
+                    self.close_connection = True
+                    return self._json({"error": "Tệp quá lớn (tối đa 2 GB)"}, 413)
+            elif method == "POST":
                 body = self._mcp_req_body()
                 if body is None:
                     self.close_connection = True
@@ -957,13 +992,33 @@ def make_handler(web: WebAccess):
             headers = {k: self.headers[k] for k in MCP_FWD if self.headers.get(k)}
             if self._via_tunnel():
                 headers["x-va-remote"] = ip.replace(" · Internet", "")
-            query = urlsplit(self.path).query
+            base = self._mcp_base()
+            if base:
+                headers["x-va-base"] = base
+            target = path + (f"?{parts.query}" if parts.query else "")
             conn = http.client.HTTPConnection("127.0.0.1", mcps.port(), timeout=600)
             try:
-                conn.request(method, MCP_PATH + (f"?{query}" if query else ""), body=body or None, headers=headers)
+                if method == "PUT":
+                    conn.putrequest("PUT", target, skip_accept_encoding=True)
+                    for k, v in headers.items():
+                        conn.putheader(k, v)
+                    conn.putheader("Content-Length", str(stream_len))
+                    conn.endheaders()
+                    left = stream_len
+                    while left > 0:
+                        chunk = self.rfile.read(min(1024 * 1024, left))
+                        if not chunk:
+                            break
+                        conn.send(chunk)
+                        left -= len(chunk)
+                    if left:
+                        self.close_connection = True
+                else:
+                    conn.request(method, target, body=body or None, headers=headers)
                 resp = conn.getresponse()
             except OSError as exc:
                 conn.close()
+                self.close_connection = True
                 return self._json({"error": f"Không nối được cổng MCP của app: {exc}"}, 502)
             try:
                 with web._lock:
@@ -973,19 +1028,21 @@ def make_handler(web: WebAccess):
                         if rec[0] >= MCP_MAX_FAILS:
                             rec[:] = [0, _now() + MCP_LOCK_SECS]
                             log.warning("MCP qua web: %s sai mã %s lần — khoá %s giây", ip, MCP_MAX_FAILS, MCP_LOCK_SECS)
-                    elif resp.status < 400:
+                    elif resp.status < 400 and path == MCP_PATH:
                         web._mcp_fails.pop(ip, None)
                 length = resp.getheader("Content-Length")
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
                     if k.lower() not in MCP_HOP:
                         self.send_header(k, v)
-                if length is not None:
-                    data = resp.read()
-                    self.send_header("Content-Length", str(len(data)))
+                if length is not None:  # biết độ dài (JSON, tệp tải về): chuyển từng mẩu 1 MB
+                    self.send_header("Content-Length", length)
                     self.end_headers()
-                    if data:
-                        self.wfile.write(data)
+                    while True:
+                        chunk = resp.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
                     return
                 # luồng sự kiện (text/event-stream): chuyển tiếp từng mẩu ngay khi có, đóng kết nối là hết luồng
                 self.send_header("Cache-Control", "no-store")

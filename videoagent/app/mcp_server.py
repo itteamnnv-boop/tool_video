@@ -17,6 +17,9 @@
 - 🌍 Máy khác (VD máy cá nhân của Quản trị) nối qua ngrok: Quản trị bật "Cho nối qua ngrok" → Giao diện Web chuyển tiếp
   https://<ngrok>/mcp → 127.0.0.1:<cổng>/mcp (web_access.py); vẫn bắt buộc đúng mã bí mật. Quản trị lấy lệnh có mã bằng
   nút "🔑 Lấy lệnh kết nối" (nhập lại mật khẩu, ghi Nhật ký thao tác).
+- 📦 Qua MCP mọi xử lý ở MÁY CHỦ; Claude chỉ đưa đầu vào + nhận kết quả: upload_link → link PUT dùng 1 lần (curl -T) lưu vào
+  web_uploads; file_link → link GET dùng 1 lần cho tệp kết quả (kiểm như tải tệp của Giao diện Web). Vé 15 phút, chính vé là
+  quyền (/mcp/up/<vé>, /mcp/file/<vé> không cần mã Bearer), truyền theo dòng, ghi nhật ký MCP + Nhật ký thao tác.
 """
 from __future__ import annotations
 
@@ -31,6 +34,7 @@ import threading
 import time
 import uuid
 from datetime import datetime
+from pathlib import Path
 
 from . import secret_store
 from .paths import DATA_DIR
@@ -60,6 +64,12 @@ DESTRUCTIVE_RE = re.compile(r"(^|_)(delete|remove|clear|reset|purge|wipe|drop|tr
 SETTINGS_DENY = re.compile(r"^(mcp_|web_|ngrok_|users?_|license|admin|server_mode|srv_|locked_screens$|menus$"
                            r"|ads_daily_cap$|ads_spend_lock$|post_review_all$|post_review_off$)")
 CODEX_NAME = "videoagent"
+# 📦 tệp vào / ra qua link dùng 1 lần (Claude ở máy khác chỉ đưa đầu vào + nhận kết quả, mọi xử lý ở máy chủ)
+TICKET_TTL = 900  # giây
+MAX_UPLOAD = 2 * 1024 ** 3
+UP_PATH, FILE_PATH = "/mcp/up/", "/mcp/file/"
+_BASE: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_base", default="")
+_BASE_RE = re.compile(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?")
 
 
 def classify(name: str) -> str | None:
@@ -97,6 +107,16 @@ def caller_of(ctx) -> str:
     low = f"{name} {ua}".lower()
     who = "Codex" if "codex" in low else "Claude Code" if "claude" in low else (name[:40] or "MCP")
     return f"{who} · qua Internet ({remote})" if remote else who
+
+
+def base_of(ctx) -> str:
+    """Địa chỉ gốc để Claude tải tệp lên / về: Giao diện Web chuyển tiếp gắn x-va-base (https://<ngrok> hoặc
+    http://<máy chủ>:<cổng web>); gọi thẳng cổng MCP trong máy → '' (dùng 127.0.0.1)."""
+    try:
+        b = str((ctx.headers or {}).get("x-va-base") or "").rstrip("/")
+    except Exception:  # noqa: BLE001
+        b = ""
+    return b if _BASE_RE.fullmatch(b) else ""
 
 
 def codex_config_path():
@@ -177,6 +197,7 @@ class AppMcpServer:
         self._pending: dict[str, dict] = {}
         self._grant_until = 0.0
         self.calls = 0
+        self._tickets: dict[str, dict] = {}  # link tải lên / tải về dùng 1 lần
 
     # ------------------------------------------------------------------ cấu hình / mã bí mật
     def port(self) -> int:
@@ -415,6 +436,140 @@ class AppMcpServer:
             raise McpServerError("Không chép được vào clipboard")
         return {"ok": True}
 
+    # ------------------------------------------------------------------ 📦 tệp vào / ra (link dùng 1 lần)
+    def ticket(self, kind: str, **data) -> str:
+        t = secrets.token_urlsafe(24)
+        now_ = time.time()
+        with self._lock:
+            self._tickets = {k: v for k, v in self._tickets.items() if v["exp"] > now_}
+            self._tickets[t] = {"kind": kind, "exp": now_ + TICKET_TTL, **data}
+        return t
+
+    def _take(self, t: str, kind: str, consume: bool) -> dict | None:
+        with self._lock:
+            v = self._tickets.get(t)
+            if not v or v["kind"] != kind or v["exp"] < time.time():
+                return None
+            if consume:
+                self._tickets.pop(t, None)
+            return v
+
+    def base(self, from_request: str = "") -> str:
+        return from_request or f"http://127.0.0.1:{self.port()}"
+
+    def _file_event(self, action: str, v: dict, size: int, ip: str, ok: bool = True, err: str = "") -> None:
+        from . import audit
+
+        self.calls += 1
+        self._log({"at": now(), "tool": "upload" if action == "mcp_file_upload" else "download", "group": "draft"
+                   if action == "mcp_file_upload" else "read", "ok": ok, "approval": "auto", "caller": v.get("caller", ""),
+                   "ms": 0, "args": f"{v.get('name', '')} · {size // 1024} KB", "error": err[:300]})
+        audit.record(action, v.get("name", ""), {"path": v.get("path", ""), "bytes": size}, ok=ok, error=err[:300],
+                     who_name=f"MCP · {v.get('caller') or 'MCP'}", via="mcp", ip=ip)
+
+    @staticmethod
+    async def _reply(send, status: int, obj: dict, headers=()) -> None:
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        await send({"type": "http.response.start", "status": status,
+                    "headers": [(b"content-type", b"application/json; charset=utf-8"),
+                                (b"content-length", str(len(body)).encode()), *headers]})
+        await send({"type": "http.response.body", "body": body})
+
+    @staticmethod
+    def _ip(scope) -> str:
+        h = dict(scope.get("headers") or [])
+        remote = h.get(b"x-va-remote", b"").decode("latin-1")[:64]
+        return f"{remote} · Internet" if remote else (scope.get("client") or ("",))[0]
+
+    async def asgi_upload(self, t: str, scope, receive, send) -> None:
+        """PUT /mcp/up/<vé>: ghi thân yêu cầu ra tệp (theo dòng, không giữ cả tệp trong bộ nhớ)."""
+        import anyio
+
+        if scope.get("method") not in ("PUT", "POST"):
+            return await self._reply(send, 405, {"error": "Dùng PUT (curl -T <tệp> <link>)"})
+        h = dict(scope.get("headers") or [])
+        try:
+            length = int(h.get(b"content-length", b"-1"))
+        except ValueError:
+            length = -1
+        if length > MAX_UPLOAD:
+            return await self._reply(send, 413, {"error": "Tệp quá lớn (tối đa 2 GB)"})
+        v = self._take(t, "up", consume=True)
+        if v is None:
+            return await self._reply(send, 404, {"error": "Link tải lên hết hạn hoặc đã dùng — gọi upload_link lấy link mới"})
+        target = Path(v["path"])
+        part = target.with_name(target.name + ".part")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        size, err = 0, ""
+        fh = await anyio.to_thread.run_sync(lambda: open(part, "wb"))
+        try:
+            while True:
+                msg = await receive()
+                if msg["type"] == "http.disconnect":
+                    err = "Tải lên bị ngắt"
+                    break
+                chunk = msg.get("body") or b""
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    err = "Tệp quá lớn (tối đa 2 GB)"
+                    break
+                if chunk:
+                    await anyio.to_thread.run_sync(fh.write, chunk)
+                if not msg.get("more_body"):
+                    break
+        finally:
+            await anyio.to_thread.run_sync(fh.close)
+        if not err and length >= 0 and size != length:
+            err = "Tải lên bị ngắt"
+        if not err and size == 0:
+            err = "Tệp rỗng"
+        if err:
+            part.unlink(missing_ok=True)
+            self._file_event("mcp_file_upload", v, size, self._ip(scope), ok=False, err=err)
+            return await self._reply(send, 413 if "lớn" in err else 400, {"error": err})
+        part.replace(target)
+        self._file_event("mcp_file_upload", v, size, self._ip(scope))
+        await self._reply(send, 200, {"ok": True, "server_path": str(target), "bytes": size})
+
+    async def asgi_download(self, t: str, scope, receive, send) -> None:
+        """GET /mcp/file/<vé>: gửi tệp theo từng mẩu; tải hết 1 lần thì link hết hiệu lực."""
+        import mimetypes
+        from urllib.parse import quote
+
+        import anyio
+
+        if scope.get("method") not in ("GET", "HEAD"):
+            return await self._reply(send, 405, {"error": "Dùng GET"})
+        v = self._take(t, "down", consume=False)
+        path = Path(v["path"]) if v else None
+        if v is None or not path.is_file():
+            return await self._reply(send, 404, {"error": "Link tải về hết hạn hoặc đã dùng — gọi file_link lấy link mới"})
+        size = path.stat().st_size
+        ascii_name = path.name.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+        ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        await send({"type": "http.response.start", "status": 200, "headers": [
+            (b"content-type", ctype.encode()), (b"content-length", str(size).encode()),
+            (b"content-disposition", f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(path.name)}".encode()),
+            (b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff")]})
+        if scope.get("method") == "HEAD":
+            return await send({"type": "http.response.body", "body": b""})
+        sent = 0
+        fh = await anyio.to_thread.run_sync(lambda: open(path, "rb"))
+        try:
+            while True:
+                chunk = await anyio.to_thread.run_sync(fh.read, 1024 * 1024)
+                if not chunk:
+                    break
+                sent += len(chunk)
+                await send({"type": "http.response.body", "body": chunk, "more_body": True})
+            await send({"type": "http.response.body", "body": b""})
+        except OSError:
+            pass
+        finally:
+            await anyio.to_thread.run_sync(fh.close)
+        if sent >= size and self._take(t, "down", consume=True) is not None:
+            self._file_event("mcp_file_download", v, sent, self._ip(scope))
+
     # ------------------------------------------------------------------ nhật ký
     def _log(self, entry: dict) -> None:
         STORE.mkdir(parents=True, exist_ok=True)
@@ -566,9 +721,11 @@ class AppMcpServer:
                 @functools.wraps(fn)
                 async def w(*a, mcp_ctx=None, **k):
                     tok = _CALLER.set(caller_of(mcp_ctx) if mcp_ctx is not None else "")
+                    btok = _BASE.set(base_of(mcp_ctx) if mcp_ctx is not None else "")
                     try:
                         return await fn(*a, **k)
                     finally:
+                        _BASE.reset(btok)
                         _CALLER.reset(tok)
 
                 w.__signature__ = sig.replace(parameters=params, return_annotation=str)
@@ -794,6 +951,48 @@ class AppMcpServer:
                             {"plan_id": plan_id})
 
         # ---------------- 🧰 mọi lệnh của app
+        # ---------------- 📦 tệp vào / ra (Claude ở máy khác: đưa tệp lên, lấy kết quả về — xử lý ở máy chủ)
+        @reg("upload_link")
+        async def upload_link(filename: str) -> str:
+            base, caller = srv.base(_BASE.get()), _CALLER.get()
+
+            def fn():
+                from .web_access import UPLOADS, _safe_name
+                from .web_files import ALL_EXTS
+
+                name = _safe_name(filename)
+                ext = Path(name).suffix.lower()
+                if ext not in ALL_EXTS:
+                    raise McpServerError(f"Không nhận tệp {ext or '(không đuôi)'} — chỉ ảnh / video / âm thanh / tài liệu")
+                target = UPLOADS / datetime.now().strftime("%Y%m%d") / f"{uuid.uuid4().hex[:8]}_{name}"
+                t = srv.ticket("up", path=str(target), name=name, caller=caller)
+                url = f"{base}{UP_PATH}{t}"
+                return {"upload_url": url, "server_path": str(target), "expires_in_seconds": TICKET_TTL,
+                        "max_bytes": MAX_UPLOAD, "command": f'curl -sS -f -T "<đường dẫn tệp trên máy bạn>" "{url}"',
+                        "next": "Tải lên xong thì dùng server_path làm đầu vào cho công cụ khác (ảnh, video, bài nháp, "
+                                "tvc_send…). Link dùng 1 lần."}
+            return await go("upload_link", f"Link tải lên {filename}", fn, {"filename": filename})
+
+        @reg("file_link")
+        async def file_link(path: str) -> str:
+            base, caller = srv.base(_BASE.get()), _CALLER.get()
+
+            def fn():
+                from . import web_files
+                from .config import settings
+
+                try:
+                    target = web_files.check(path, settings, "file")
+                except web_files.WebFileError as exc:
+                    raise McpServerError(str(exc)) from None
+                t = srv.ticket("down", path=str(target), name=target.name, caller=caller)
+                url = f"{base}{FILE_PATH}{t}"
+                return {"download_url": url, "name": target.name, "bytes": target.stat().st_size,
+                        "expires_in_seconds": TICKET_TTL, "command": f'curl -sS -f -o "{target.name}" "{url}"',
+                        "next": "Đưa link cho người dùng mở, hoặc tải về máy người dùng khi họ yêu cầu. Tải hết 1 lần là "
+                                "link hết hiệu lực."}
+            return await go("file_link", f"Link tải về {path}", fn, {"path": path})
+
         def methods(q: str = "") -> list[dict]:
             out = []
             for n in sorted(dir(api)):
@@ -856,7 +1055,7 @@ class AppMcpServer:
                             {"method": method, "args": args, "kwargs": kwargs}, group=group)
 
         app = mcp.streamable_http_app(streamable_http_path="/mcp", host="127.0.0.1")
-        return _BearerAuth(app, self._token())
+        return _Router(_BearerAuth(app, self._token()), self)
 
 
 class _DropConnReset:
@@ -865,6 +1064,22 @@ class _DropConnReset:
     def filter(self, record) -> bool:
         exc = record.exc_info[1] if record.exc_info else None
         return not isinstance(exc, (ConnectionResetError, ConnectionAbortedError))
+
+
+class _Router:
+    """ASGI: /mcp/up/<vé>, /mcp/file/<vé> (link dùng 1 lần — chính vé là quyền) → tải lên / về; còn lại → kiểm mã MCP."""
+
+    def __init__(self, app, srv: "AppMcpServer") -> None:
+        self.app, self.srv = app, srv
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            path = scope.get("path") or ""
+            if path.startswith(UP_PATH):
+                return await self.srv.asgi_upload(path[len(UP_PATH):], scope, receive, send)
+            if path.startswith(FILE_PATH):
+                return await self.srv.asgi_download(path[len(FILE_PATH):], scope, receive, send)
+        await self.app(scope, receive, send)
 
 
 class _BearerAuth:
@@ -895,7 +1110,18 @@ def _version() -> str:
         return ""
 
 
-INSTRUCTIONS = """VideoAgent: app tạo video / ảnh / content / đăng Facebook / quảng cáo đang chạy trên máy người dùng.
+INSTRUCTIONS = """VideoAgent: app tạo video / ảnh / content / đăng Facebook / quảng cáo. App chạy TRÊN MÁY CHỦ (có thể khác
+máy bạn đang chạy). Bạn chỉ ĐƯA ĐẦU VÀO và NHẬN KẾT QUẢ qua các công cụ này — mọi xử lý (tạo ảnh / video, ffmpeg, Trợ lý TVC
+và Claude riêng của app, trình duyệt, đăng Facebook, quảng cáo) đều chạy trên máy chủ.
+- KHÔNG chạy lệnh, không cài đặt, không đọc / sửa thư mục hay cấu hình trên máy người dùng để làm thay app hoặc để "sửa" app
+  (VD không đăng nhập Claude, không tìm thư mục dữ liệu app, không chạy ffmpeg / skill tại máy). Ngoại lệ duy nhất: lệnh curl
+  với link do upload_link / file_link cấp.
+- Tệp đầu vào ở máy người dùng (ảnh người mẫu, ảnh sản phẩm, video…): upload_link(tên tệp) → chạy lệnh curl trong "command"
+  (thay đường dẫn tệp) → dùng server_path trả về làm đầu vào cho công cụ khác.
+- Kết quả là ĐƯỜNG DẪN TRÊN MÁY CHỦ (VD D:\\CapCut\\…): không tìm trên máy người dùng; muốn xem / lấy về → file_link(đường dẫn)
+  → đưa link cho người dùng hoặc tải về khi họ yêu cầu.
+- App báo lỗi (chưa đăng nhập, thiếu công cụ, hết lượt…): báo nguyên văn cho người dùng kèm việc cần làm TRÊN MÁY CHỦ; không tự
+  xử lý trên máy người dùng.
 Công cụ chia nhóm: 👁 Đọc và ✍ Tạo nháp chạy ngay; 💳 Tốn lượt cần NGƯỜI DÙNG BẤM DUYỆT trên app (trừ khi Quản trị bật Toàn
 quyền); 📣 Đăng / quảng cáo / xoá dữ liệu LUÔN cần duyệt (lời gọi chờ tối đa 5 phút). Bị từ chối thì không gọi lại cùng thao
 tác trừ khi người dùng yêu cầu. Việc không có công cụ riêng: app_methods để tìm lệnh rồi app_call để gọi.
@@ -931,6 +1157,10 @@ TOOL_DOCS = [
     ("post_publish", "publish", "ĐĂNG 1 bài (id từ posts_list) lên các Fanpage (page_ids từ app_status). Luôn cần người dùng duyệt; "
                      "Fanpage bật duyệt bài → bài vào Chờ duyệt (pending), Quản trị duyệt trong app mới lên Facebook."),
     ("ad_plan_create_paused", "publish", "Tạo chiến dịch TẠM DỪNG trên Facebook từ 1 kế hoạch đang chờ duyệt. Luôn cần người dùng duyệt."),
+    ("upload_link", "draft", "Lấy link tải 1 tệp từ máy người dùng LÊN máy chủ (dùng 1 lần, 15 phút, tối đa 2 GB): chạy lệnh curl "
+                             "trong kết quả rồi dùng server_path làm đầu vào cho công cụ khác."),
+    ("file_link", "read", "Lấy link tải 1 tệp kết quả trên máy chủ (đường dẫn từ videos_list / images_list / tvc_project…) VỀ "
+                          "(dùng 1 lần, 15 phút)."),
     ("app_methods", "read", "Liệt kê MỌI lệnh API của app gọi được qua app_call (tên, tham số, nhóm quyền). query lọc theo tên."),
     ("app_call", "draft", "Gọi 1 lệnh API bất kỳ của app. Quyền theo nhóm của lệnh (xem app_methods)."),
 ]
