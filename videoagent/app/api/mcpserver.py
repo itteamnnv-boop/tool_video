@@ -97,3 +97,17 @@ class McpServerApi:
 
     def mcp_server_clear_log(self) -> dict:
         return self._mcps_call(self._mcps().clear_log)
+
+    def mcp_server_logs(self, limit=500, caller="", tool="", only_err=False, query="") -> dict:
+        """📜 Nhật ký theo dõi MCP (mới nhất trước) + lời gọi đang chạy; lọc nơi gọi / công cụ / chỉ lỗi / từ khoá."""
+        try:
+            return _ok(**self._mcps().logs(limit, str(caller or ""), str(tool or ""), bool(only_err), str(query or "")))
+        except (OSError, ValueError) as exc:
+            return _fail(exc)
+
+    def mcp_server_log_csv(self, caller="", tool="", only_err=False, query="") -> dict:
+        """Xuất nhật ký theo dõi MCP ra CSV (theo bộ lọc đang chọn)."""
+        try:
+            return _ok(**self._mcps().log_csv(str(caller or ""), str(tool or ""), bool(only_err), str(query or "")))
+        except (OSError, ValueError) as exc:
+            return _fail(exc)

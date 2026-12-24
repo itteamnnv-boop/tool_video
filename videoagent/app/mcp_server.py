@@ -14,7 +14,10 @@
   bảng quyền của app (users.SPEND / PUBLISH / is_read); xoá / dọn dữ liệu luôn xin duyệt; lệnh nhạy cảm (mã bí mật, mật
   khẩu, người dùng, license, cổng MCP / web, cửa sổ chọn tệp…) luôn bị chặn.
 - Gọi đúng API của app (khoá màn hình vẫn có hiệu lực). Kết quả trả Claude được lọc bỏ token / cookie / secret.
-- Nhật ký mọi lời gọi: DATA_DIR/mcp_server/log.jsonl.
+- Nhật ký theo dõi (DATA_DIR/mcp_server/log.jsonl, ghi nối, giữ MAX_LOG dòng): mỗi lời gọi 1 dòng có mã + các bước (nhận →
+  chờ duyệt / tự cho phép → chạy → xong / lỗi, kèm giây), nơi gọi, IP, đường vào (máy chủ / Giao diện Web / ngrok), tham
+  số (che bí mật), tóm tắt kết quả; lời gọi đang chạy hiện trực tiếp (state()["live"]). Thêm sự kiện kết nối: phiên mới
+  (tên + phiên bản client), đóng phiên, sai mã bí mật (401), khoá IP (429), tải tệp lên / về.
 - 🌍 Máy khác (VD máy cá nhân của Quản trị) nối qua ngrok: Quản trị bật "Cho nối qua ngrok" → Giao diện Web chuyển tiếp
   https://<ngrok>/mcp → 127.0.0.1:<cổng>/mcp (web_access.py); vẫn bắt buộc đúng mã bí mật. Quản trị lấy lệnh có mã bằng
   nút "🔑 Lấy lệnh kết nối" (nhập lại mật khẩu, ghi Nhật ký thao tác).
@@ -50,13 +53,19 @@ GROUPS = {"read": "👁 Đọc", "draft": "✍ Tạo nháp", "spend": "💳 Tố
 APPROVAL_TIMEOUT = 300  # giây chờ người dùng bấm duyệt
 GRANT_SECONDS = 3600  # "Cho phép 1 giờ" (chỉ nhóm tốn lượt)
 MAX_RESULT = 60000  # ký tự JSON tối đa trả Claude
-MAX_LOG = 500
+MAX_LOG = 2000  # dòng nhật ký theo dõi giữ lại
+VIA = {"local": "Máy chủ", "web": "Giao diện Web", "ngrok": "Internet (ngrok)"}
+_TICKET_RE = re.compile(r"(/mcp/(?:file|up)/)[\w-]+")
+RESULT_KEYS = ("ok", "id", "post_id", "status", "pending", "title", "name", "server_path", "bytes", "count", "chat_id",
+               "task_id", "job_id", "board_id", "node_id", "plan_id", "note", "error", "submitted", "result")
 SECRET_KEY = re.compile(r"token|secret|cookie|password|passwd|api_?key|authorization|credential", re.I)
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 # nơi gọi (Claude Code / Codex) của lời gọi công cụ đang chạy — hộp xin duyệt + nhật ký ghi đúng tên
 _CALLER: contextvars.ContextVar[str] = contextvars.ContextVar("mcp_caller", default="")
+# (IP, đường vào, mã phiên) của lời gọi đang chạy — nhật ký theo dõi
+_ORIGIN: contextvars.ContextVar[tuple] = contextvars.ContextVar("mcp_origin", default=("", "local", ""))
 # app_call: lệnh không bao giờ cho gọi qua MCP (mã bí mật / mật khẩu / người dùng / license / cổng MCP & web / cửa sổ app…)
 BLOCK_PREFIX = ("users_", "license_", "mcp_", "web_access_", "ngrok_", "srv_", "srvsetup_", "update_", "rview_", "fb_",
                 "fbme_", "win_", "settings_", "setup_", "llm_cli_", "admin_")
@@ -91,6 +100,59 @@ def classify(name: str) -> str | None:
     if users.is_read(name):
         return "read"
     return "draft"
+
+
+def mask(v, depth: int = 0):
+    """Bản sao để ghi nhật ký: che giá trị của khoá bí mật, che mã vé trong link tải lên / về, cắt danh sách dài."""
+    if depth > 6:
+        return "…"
+    if isinstance(v, dict):
+        return {k: "•••" if SECRET_KEY.search(str(k)) else mask(x, depth + 1) for k, x in list(v.items())[:60]}
+    if isinstance(v, (list, tuple)):
+        return [mask(x, depth + 1) for x in list(v)[:30]]
+    if isinstance(v, str):
+        return _TICKET_RE.sub(r"\1•••", v[:2000])
+    return v
+
+
+def summarize(out) -> str:
+    """Tóm tắt kết quả trả Claude (≤ 300 ký tự): khoá chính (id, trạng thái, đường dẫn…), danh sách → số mục; bỏ link / bí mật."""
+    if not isinstance(out, dict):
+        return _TICKET_RE.sub(r"\1•••", str(out))[:300]
+    parts = []
+    for k, v in out.items():
+        if SECRET_KEY.search(str(k)) or "url" in str(k) or k == "command":
+            continue
+        if isinstance(v, list):
+            parts.append(f"{k}: {len(v)} mục")
+        elif isinstance(v, dict):
+            inner = [f"{a}={b}" for a, b in v.items() if a in RESULT_KEYS and not isinstance(b, (dict, list))][:5]
+            if inner:
+                parts.append(f"{k}: " + ", ".join(inner))
+        elif k in RESULT_KEYS or len(parts) < 6:
+            parts.append(f"{k}={str(v)[:120]}")
+    return _TICKET_RE.sub(r"\1•••", " · ".join(parts))[:300]
+
+
+def origin(get, client: str = "") -> tuple[str, str]:
+    """(IP, đường vào) của người gọi — get(tên header) → chuỗi. Giao diện Web chuyển tiếp gắn x-va-remote (qua ngrok) /
+    x-va-client (mạng nội bộ); gọi thẳng cổng MCP trong máy → máy chủ. Chỉ để hiển thị, không dùng cấp quyền."""
+    r = (get("x-va-remote") or "")[:64]
+    if r:
+        return r, "ngrok"
+    c = (get("x-va-client") or "")[:64]
+    if c:
+        return c, "web"
+    return client or "127.0.0.1", "local"
+
+
+def _ctx_get(ctx):
+    def get(name: str) -> str:
+        try:
+            return str((ctx.headers or {}).get(name) or "")
+        except Exception:  # noqa: BLE001
+            return ""
+    return get
 
 
 def caller_of(ctx) -> str:
@@ -203,6 +265,10 @@ class AppMcpServer:
         self._grant_until = 0.0
         self.calls = 0
         self._tickets: dict[str, dict] = {}  # link tải lên / tải về dùng 1 lần
+        self._live: dict[str, dict] = {}  # 📜 lời gọi đang chờ duyệt / đang chạy
+        self._log_n: int | None = None  # số dòng tệp nhật ký (đếm 1 lần, rồi cộng dồn)
+        self._sessions: dict[str, dict] = {}  # phiên MCP đang mở: mã → nơi gọi, IP, số lời gọi
+        self._auth_seen: dict[str, list] = {}  # sai mã theo IP: [lần ghi gần nhất, số lần chưa ghi]
 
     # ------------------------------------------------------------------ cấu hình / mã bí mật
     def port(self) -> int:
@@ -289,7 +355,7 @@ class AppMcpServer:
                 "remote": self.remote(), "remote_url": self.remote_url(),
                 "remote_command": self.shell(self.command(True, self.remote_url())) if self.remote_url() else "",
                 "grant_left": max(0, int(self._grant_until - time.time())), "tools": self.tool_list(),
-                "log": self.log(40)}
+                "log": self.log(40), "live": self.live(), "sessions": len(self._sessions)}
 
     def start(self) -> None:
         if self.running():
@@ -469,9 +535,10 @@ class AppMcpServer:
         from . import audit
 
         self.calls += 1
-        self._log({"at": now(), "tool": "upload" if action == "mcp_file_upload" else "download", "group": "draft"
-                   if action == "mcp_file_upload" else "read", "ok": ok, "approval": "auto", "caller": v.get("caller", ""),
-                   "ms": 0, "args": f"{v.get('name', '')} · {size // 1024} KB", "error": err[:300]})
+        remote = ip.endswith(" · Internet")
+        self.event("file", "upload" if action == "mcp_file_upload" else "download", ip=ip.replace(" · Internet", ""),
+                   via="ngrok" if remote else ("local" if ip in ("127.0.0.1", "::1", "") else "web"),
+                   caller=v.get("caller", ""), ok=ok, args=f"{v.get('name', '')} · {size // 1024} KB", error=err)
         audit.record(action, v.get("name", ""), {"path": v.get("path", ""), "bytes": size}, ok=ok, error=err[:300],
                      who_name=f"MCP · {v.get('caller') or 'MCP'}", via="mcp", ip=ip)
 
@@ -487,7 +554,8 @@ class AppMcpServer:
     def _ip(scope) -> str:
         h = dict(scope.get("headers") or [])
         remote = h.get(b"x-va-remote", b"").decode("latin-1")[:64]
-        return f"{remote} · Internet" if remote else (scope.get("client") or ("",))[0]
+        client = h.get(b"x-va-client", b"").decode("latin-1")[:64]
+        return f"{remote} · Internet" if remote else client or (scope.get("client") or ("",))[0]
 
     async def asgi_upload(self, t: str, scope, receive, send) -> None:
         """PUT /mcp/up/<vé>: ghi thân yêu cầu ra tệp (theo dòng, không giữ cả tệp trong bộ nhớ)."""
@@ -580,20 +648,55 @@ class AppMcpServer:
 
     # ------------------------------------------------------------------ nhật ký
     def _log(self, entry: dict) -> None:
+        """Ghi NỐI 1 dòng (không viết lại cả tệp); quá MAX_LOG + 25% thì cắt còn MAX_LOG dòng mới nhất."""
         STORE.mkdir(parents=True, exist_ok=True)
         f = STORE / "log.jsonl"
+        entry = {"id": uuid.uuid4().hex[:10], "kind": "call", **entry}
+        line = json.dumps(entry, ensure_ascii=False, default=str)
         with self._lock:
-            lines = f.read_text("utf-8").splitlines()[-(MAX_LOG - 1):] if f.is_file() else []
-            lines.append(json.dumps(entry, ensure_ascii=False))
-            f.write_text("\n".join(lines) + "\n", "utf-8")
+            if self._log_n is None:
+                try:
+                    with f.open("rb") as fh:
+                        self._log_n = sum(1 for _ in fh)
+                except OSError:
+                    self._log_n = 0
+            with f.open("a", encoding="utf-8") as fh:
+                fh.write(line + "\n")
+            self._log_n += 1
+            if self._log_n > MAX_LOG + MAX_LOG // 4:
+                lines = f.read_text("utf-8").splitlines()[-MAX_LOG:]
+                tmp = f.with_suffix(".tmp")
+                tmp.write_text("\n".join(lines) + "\n", "utf-8")
+                tmp.replace(f)
+                self._log_n = len(lines)
         self.emit("mcp_server_changed", {"log": entry})
 
-    def log(self, limit: int = 100) -> list[dict]:
+    def event(self, kind: str, tool: str, *, ip: str = "", via: str = "local", caller: str = "", ok: bool = True,
+              args: str = "", error: str = "") -> None:
+        """Sự kiện kết nối / tệp (không phải lời gọi công cụ): phiên mới, đóng phiên, sai mã, khoá IP, tải lên / về."""
+        self._log({"kind": kind, "at": now(), "tool": tool, "group": "", "ok": ok, "approval": "", "caller": caller,
+                   "ip": ip, "via": via, "ms": 0, "args": mask(args)[:300], "error": str(error)[:300], "steps": []})
+
+    def _tail(self, limit: int) -> list[str]:
+        """limit dòng cuối tệp nhật ký — chỉ đọc phần đuôi (tệp có thể vài MB)."""
         f = STORE / "log.jsonl"
-        if not f.is_file():
+        try:
+            with f.open("rb") as fh:
+                fh.seek(0, 2)
+                size = fh.tell()
+                start = max(0, size - max(1, limit) * 3000)
+                fh.seek(start)
+                data = fh.read().decode("utf-8", errors="replace")
+        except OSError:
             return []
+        lines = data.splitlines()
+        if start:
+            lines = lines[1:]  # dòng đầu có thể bị cắt giữa chừng
+        return lines[-limit:]
+
+    def log(self, limit: int = 100) -> list[dict]:
         out = []
-        for line in f.read_text("utf-8").splitlines()[-limit:]:
+        for line in self._tail(limit):
             try:
                 out.append(json.loads(line))
             except ValueError:
@@ -601,22 +704,128 @@ class AppMcpServer:
         return list(reversed(out))
 
     def clear_log(self) -> dict:
-        (STORE / "log.jsonl").unlink(missing_ok=True)
+        with self._lock:
+            (STORE / "log.jsonl").unlink(missing_ok=True)
+            self._log_n = 0
         return self.state()
 
+    def logs(self, limit: int = 500, caller: str = "", tool: str = "", only_err: bool = False, query: str = "") -> dict:
+        """Nhật ký theo dõi (mới nhất trước) + lời gọi đang chạy, lọc theo nơi gọi / công cụ / chỉ lỗi / từ khoá."""
+        limit = max(1, min(MAX_LOG, int(limit or 500)))
+        rows = self.log(MAX_LOG)
+        callers = sorted({r.get("caller") or "" for r in rows} - {""})
+        tools = sorted({r.get("tool") or "" for r in rows} - {""})
+        q = str(query or "").strip().lower()
+
+        def keep(r):
+            if caller and r.get("caller") != caller:
+                return False
+            if tool and r.get("tool") != tool:
+                return False
+            if only_err and r.get("ok"):
+                return False
+            if q and q not in json.dumps(r, ensure_ascii=False).lower():
+                return False
+            return True
+
+        rows = [r for r in rows if keep(r)][:limit]  # log() đã mới nhất trước
+        return {"rows": rows, "live": self.live(), "callers": callers, "tools": tools, "max": MAX_LOG,
+                "via": VIA, "groups": GROUPS}
+
+    def log_csv(self, caller: str = "", tool: str = "", only_err: bool = False, query: str = "") -> dict:
+        import csv
+        import io
+
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["Giờ", "Mã", "Loại", "Công cụ", "Lệnh (app_call)", "Nhóm", "Nơi gọi", "IP", "Đường vào", "Duyệt",
+                    "Kết quả", "Tổng ms", "Chờ duyệt ms", "Chạy ms", "Tham số", "Tóm tắt kết quả", "Lỗi", "Các bước"])
+        for r in self.logs(MAX_LOG, caller, tool, only_err, query)["rows"]:
+            steps = " → ".join(f"{x.get('t', 0)}s {x.get('note') or x.get('step')}" for x in r.get("steps") or [])
+            w.writerow([r.get("at", ""), r.get("id", ""), r.get("kind", ""), r.get("tool", ""), r.get("method", ""),
+                        r.get("group", ""), r.get("caller", ""), r.get("ip", ""), VIA.get(r.get("via"), r.get("via", "")),
+                        r.get("approval", ""), "OK" if r.get("ok") else "Lỗi", r.get("ms", ""), r.get("wait_ms", ""),
+                        r.get("run_ms", ""), r.get("args", ""), r.get("result", ""), r.get("error", ""), steps])
+        return {"csv": "\ufeff" + buf.getvalue(), "name": f"mcp-log-{datetime.now():%Y%m%d-%H%M}.csv"}
+
+    # ------------------------------------------------------------------ 📜 theo dõi lời gọi đang chạy
+    def live(self) -> list[dict]:
+        t = time.time()
+        with self._lock:
+            items = list(self._live.values())
+        return [{**{k: v for k, v in x.items() if k != "t0"}, "elapsed": round(t - x["t0"], 1)} for x in items]
+
+    def _step(self, live: dict | None, step: str, note: str = "") -> None:
+        if live is None:
+            return
+        live["steps"].append({"at": now(), "t": round(time.time() - live["t0"], 2), "step": step, "note": note[:300]})
+        live["stage"] = step
+        self.emit("mcp_server_changed", {"live": live["id"]})
+
+    # ------------------------------------------------------------------ 📜 phiên MCP / sai mã (gọi từ lớp ASGI)
+    def session_start(self, sid: str, body: bytes, get, client: str = "") -> None:
+        info = {}
+        try:
+            msg = json.loads(body.decode("utf-8") or "{}")
+            msg = msg[0] if isinstance(msg, list) and msg else msg
+            if isinstance(msg, dict) and msg.get("method") == "initialize":
+                info = msg.get("params") or {}
+        except (ValueError, UnicodeDecodeError):
+            pass
+        ci = info.get("clientInfo") or {}
+        name, ver = str(ci.get("name") or "")[:60], str(ci.get("version") or "")[:30]
+        ua = get("user-agent")
+        low = f"{name} {ua}".lower()
+        who = "Codex" if "codex" in low else "Claude Code" if "claude" in low else (name or "MCP")
+        ip, via = origin(get, client)
+        with self._lock:
+            if len(self._sessions) > 200:
+                self._sessions.pop(next(iter(self._sessions)))
+            self._sessions[sid] = {"caller": who, "ip": ip, "via": via, "t0": time.time(), "calls": 0}
+        self.event("conn", "session", ip=ip, via=via, caller=who,
+                   args=f"Phiên mới {sid[:8]} · {name or '?'} {ver}".strip()
+                        + (f" · giao thức {info.get('protocolVersion')}" if info.get("protocolVersion") else ""))
+
+    def session_end(self, sid: str, get, client: str = "") -> None:
+        with self._lock:
+            ses = self._sessions.pop(sid, None)
+        ip, via = origin(get, client)
+        if ses:
+            mins = int((time.time() - ses["t0"]) // 60)
+            self.event("conn", "session_end", ip=ip, via=via, caller=ses["caller"],
+                       args=f"Đóng phiên {sid[:8]} · {ses['calls']} lời gọi · {mins} phút")
+
+    def auth_fail(self, get, client: str = "") -> None:
+        """Sai / thiếu mã bí mật — ghi tối đa 1 dòng / IP / phút (kèm số lần) để kẻ dò mã không làm đầy nhật ký."""
+        ip, via = origin(get, client)
+        t = time.time()
+        with self._lock:
+            rec = self._auth_seen.setdefault(ip, [0.0, 0])
+            rec[1] += 1
+            if t - rec[0] < 60:
+                return
+            n, rec[:] = rec[1], [t, 0]
+            if len(self._auth_seen) > 500:
+                self._auth_seen.pop(next(iter(self._auth_seen)))
+        self.event("auth", "unauthorized", ip=ip, via=via, ok=False, error=f"Sai / thiếu mã bí mật ({n} lần)")
+
     # ------------------------------------------------------------------ xin duyệt
-    def _gate(self, tool: str, group: str, summary: str, caller: str = "", method: str = "") -> str:
+    def _gate(self, tool: str, group: str, summary: str, caller: str = "", method: str = "", live: dict | None = None) -> str:
         """Trả cách được phép: auto | full | grant | self | user. Không được → McpServerError."""
         if group not in self.groups():
             raise McpServerError(f"Nhóm “{GROUPS[group]}” đang tắt trong app (Kết nối MCP → Cho Claude điều khiển app)")
         if group in ("read", "draft"):
+            self._step(live, "allowed", "Tự cho phép (đọc / tạo nháp)")
             return "auto"
         if group == "spend" and self.settings.get("mcp_server_full"):
+            self._step(live, "allowed", "⚡ Toàn quyền — không hỏi")
             return "full"  # ⚡ Toàn quyền (Quản trị bật) — đăng / quảng cáo / xoá vẫn hỏi
         if group == "spend" and time.time() < self._grant_until:
+            self._step(live, "allowed", "Đang trong “Cho phép 1 giờ”")
             return "grant"
         self_pub = group == "publish" and (tool in SELF_PUBLISH_TOOLS or (tool == "app_call" and method in SELF_PUBLISH_METHODS))
         if self_pub and self.settings.get("mcp_server_self_publish"):
+            self._step(live, "allowed", "📣 Claude / Codex tự xác nhận đăng bài — không hỏi trên app")
             return "self"  # 📣 Claude / Codex tự xác nhận đăng bài — duyệt bài của Quản trị (post_review) vẫn áp
         rid = uuid.uuid4().hex[:10]
         ev = threading.Event()
@@ -626,15 +835,23 @@ class AppMcpServer:
         with self._lock:
             self._pending[rid] = item
         self.emit("mcp_server_approval", {k: v for k, v in item.items() if k not in ("event", "result")})
+        self._step(live, "waiting", f"Chờ duyệt trên app ({GROUPS[group]}) — tối đa {APPROVAL_TIMEOUT // 60} phút")
+        t_wait = time.time()
         ok = ev.wait(APPROVAL_TIMEOUT)
+        if live is not None:
+            live["wait_ms"] = int((time.time() - t_wait) * 1000)
         with self._lock:
             self._pending.pop(rid, None)
         self.emit("mcp_server_changed", {})
         res = item["result"] or {}
         if not ok:
+            self._step(live, "timeout", "Không ai duyệt trong thời hạn — huỷ")
             raise McpServerError("Người dùng chưa duyệt trong 5 phút — đã huỷ thao tác")
         if not res.get("allow"):
+            self._step(live, "denied", f"{res.get('by') or 'Người dùng'} từ chối" + (f" ({res['why']})" if res.get("why") else ""))
             raise McpServerError("Người dùng TỪ CHỐI thao tác này trên app")
+        self._step(live, "approved", f"{res.get('by') or 'Người dùng'} cho phép"
+                   + (" · cho phép 1 giờ" if res.get("grant") else "") + (" · không hỏi lại" if res.get("always") else ""))
         return "user"
 
     def approve(self, rid: str, allow: bool, grant: bool = False, always: bool = False) -> dict:
@@ -647,7 +864,10 @@ class AppMcpServer:
             self._grant_until = time.time() + GRANT_SECONDS
         if allow and always and item.get("allow_always"):
             self.settings.update({"mcp_server_self_publish": True})  # tắt lại ở Kết nối MCP
-        item["result"] = {"allow": bool(allow)}
+        from . import audit
+
+        item["result"] = {"allow": bool(allow), "by": audit.who_label(), "grant": bool(allow and grant and item["allow_grant"]),
+                          "always": bool(allow and always and item.get("allow_always"))}
         item["event"].set()
         return self.state()
 
@@ -668,12 +888,23 @@ class AppMcpServer:
         summary có thể là hàm (chỉ tính khi cần xin duyệt — VD đọc tên bài / Fanpage)."""
         started = time.time()
         approval, ok, err, out = "", False, "", None
+        ip, via, sid = (tuple(_ORIGIN.get()) + ("", "local", ""))[:3]
+        live = {"id": uuid.uuid4().hex[:10], "kind": "call", "at": now(), "tool": tool, "method": method, "group": group,
+                "caller": caller, "ip": ip, "via": via, "args": args_text[:600], "steps": [], "stage": "", "t0": started}
+        with self._lock:
+            self._live[live["id"]] = live
+            if sid and sid in self._sessions:
+                self._sessions[sid]["calls"] += 1
+        self._step(live, "received", "Nhận yêu cầu" + (f" · lệnh {method}" if method else ""))
+        t_run = None
         try:
             text = summary() if callable(summary) and group in ("spend", "publish") else (
                 summary if isinstance(summary, str) else tool)
-            approval = self._gate(tool, group, text, caller, method)
+            approval = self._gate(tool, group, text, caller, method, live)
             from . import audit
 
+            self._step(live, "running", "Đang chạy trên máy chủ")
+            t_run = time.time()
             with audit.actor(f"MCP · {caller or 'MCP'}", "mcp"):  # 📜 nhật ký thao tác ghi tên nơi gọi
                 res = fn()
             if isinstance(res, dict) and res.get("ok") is False:
@@ -688,8 +919,15 @@ class AppMcpServer:
         except Exception as exc:  # noqa: BLE001 — lỗi app → báo Claude, không làm sập server
             err = f"Lỗi app: {exc}"[:500]
         self.calls += 1
-        self._log({"at": now(), "tool": tool, "group": group, "ok": ok, "approval": approval or "auto", "caller": caller,
-                   "ms": int((time.time() - started) * 1000), "args": args_text[:300], "error": err[:300]})
+        ms = int((time.time() - started) * 1000)
+        self._step(live, "done" if ok else "error", f"Xong · {ms} ms" if ok else err[:200])
+        with self._lock:
+            self._live.pop(live["id"], None)
+        self._log({"id": live["id"], "at": live["at"], "tool": tool, "method": method, "group": group, "ok": ok,
+                   "approval": approval or "auto", "caller": caller, "ip": ip, "via": via, "ms": ms,
+                   "wait_ms": live.get("wait_ms", 0), "run_ms": int((time.time() - t_run) * 1000) if t_run else 0,
+                   "args": args_text[:600], "result": summarize(out) if ok else "", "error": err[:300],
+                   "steps": live["steps"]})
         if not ok:
             return to_text({"ok": False, "error": err})
         return to_text(out if isinstance(out, dict) else {"result": out})
@@ -736,9 +974,12 @@ class AppMcpServer:
                 async def w(*a, mcp_ctx=None, **k):
                     tok = _CALLER.set(caller_of(mcp_ctx) if mcp_ctx is not None else "")
                     btok = _BASE.set(base_of(mcp_ctx) if mcp_ctx is not None else "")
+                    get = _ctx_get(mcp_ctx)
+                    otok = _ORIGIN.set((*origin(get), get("mcp-session-id")) if mcp_ctx is not None else ("", "local", ""))
                     try:
                         return await fn(*a, **k)
                     finally:
+                        _ORIGIN.reset(otok)
                         _BASE.reset(btok)
                         _CALLER.reset(tok)
 
@@ -752,8 +993,8 @@ class AppMcpServer:
             group = group or docs[name][0]
             caller = _CALLER.get()
             return await anyio.to_thread.run_sync(
-                lambda: srv.run_tool(name, group, summary, fn, json.dumps(args or {}, ensure_ascii=False, default=str),
-                                     caller, method),
+                lambda: srv.run_tool(name, group, summary, fn,
+                                     json.dumps(mask(args or {}), ensure_ascii=False, default=str), caller, method),
                 abandon_on_cancel=True)
 
         def first_list(r, *keys):
@@ -1083,7 +1324,7 @@ class AppMcpServer:
                             {"method": method, "args": args, "kwargs": kwargs}, group=group, method=method)
 
         app = mcp.streamable_http_app(streamable_http_path="/mcp", host="127.0.0.1")
-        return _Router(_BearerAuth(app, self._token()), self)
+        return _Router(_BearerAuth(app, self._token(), self), self)
 
 
 class _DropConnReset:
@@ -1111,23 +1352,63 @@ class _Router:
 
 
 class _BearerAuth:
-    """ASGI: chỉ cho request có Authorization: Bearer <mã bí mật> (so sánh thời gian hằng)."""
+    """ASGI: chỉ cho request có Authorization: Bearer <mã bí mật> (so sánh thời gian hằng). 📜 Ghi nhật ký theo dõi: sai mã,
+    phiên mới (đọc clientInfo trong yêu cầu initialize), đóng phiên."""
 
-    def __init__(self, app, token: str) -> None:
+    def __init__(self, app, token: str, srv: "AppMcpServer | None" = None) -> None:
         self.app = app
         self.token = token.encode()
+        self.srv = srv
 
     async def __call__(self, scope, receive, send):
         if scope["type"] == "http":
             headers = dict(scope.get("headers") or [])
+
+            def get(name: str) -> str:
+                return headers.get(name.encode(), b"").decode("latin-1")
+
+            client = (scope.get("client") or ("",))[0]
             auth = headers.get(b"authorization", b"")
             good = auth.startswith(b"Bearer ") and secrets.compare_digest(auth[7:].strip(), self.token)
             if not good:
+                if self.srv is not None:
+                    self.srv.auth_fail(get, client)
                 await send({"type": "http.response.start", "status": 401,
                             "headers": [(b"content-type", b"application/json"), (b"www-authenticate", b"Bearer")]})
                 await send({"type": "http.response.body", "body": b'{"error":"unauthorized"}'})
                 return
+            sid, method = get("mcp-session-id"), scope.get("method")
+            if self.srv is not None and method == "POST" and not sid:
+                return await self._watch_init(scope, receive, send, get, client)
+            if self.srv is not None and method == "DELETE" and sid:
+                self.srv.session_end(sid, get, client)
         await self.app(scope, receive, send)
+
+    async def _watch_init(self, scope, receive, send, get, client):
+        """Yêu cầu chưa có mã phiên (initialize): giữ bản sao thân (≤ 64 KB) để đọc tên client; phản hồi có mcp-session-id
+        → ghi “phiên mới”."""
+        chunks, seen = [], {"n": 0, "done": False}
+
+        async def recv():
+            msg = await receive()
+            if msg.get("type") == "http.request" and seen["n"] < 65536:
+                body = msg.get("body") or b""
+                chunks.append(body)
+                seen["n"] += len(body)
+            return msg
+
+        async def snd(msg):
+            if msg.get("type") == "http.response.start" and not seen["done"]:
+                seen["done"] = True
+                new = dict(msg.get("headers") or []).get(b"mcp-session-id", b"").decode("latin-1")
+                if new and msg.get("status", 200) < 400:
+                    try:
+                        self.srv.session_start(new, b"".join(chunks), get, client)
+                    except Exception:  # noqa: BLE001 — nhật ký không được làm hỏng kết nối
+                        pass
+            await send(msg)
+
+        await self.app(scope, recv, snd)
 
 
 def _version() -> str:

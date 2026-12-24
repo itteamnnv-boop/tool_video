@@ -1,12 +1,14 @@
 /* 🔌 VideoAgent MCP — Claude Code / Codex kết nối điều khiển app (app/mcp_server.py).
    1) Khung "Cho Claude điều khiển app" ở đầu màn Kết nối MCP: bật / tắt cổng, cổng, nhóm công cụ, thêm vào Claude Code,
-      chép lệnh (mã bí mật đi thẳng app → Claude Code / clipboard, KHÔNG hiện trên giao diện), nhật ký lời gọi.
+      chép lệnh (mã bí mật đi thẳng app → Claude Code / clipboard, KHÔNG hiện trên giao diện).
+      📜 Nhật ký theo dõi: lời gọi đang chạy (đồng hồ chạy), các bước nhận → duyệt → chạy → xong / lỗi, nơi gọi + IP + đường vào,
+      phiên kết nối, sai mã; lọc theo nơi gọi / công cụ / chỉ lỗi / từ khoá, bấm 1 dòng xem chi tiết, xuất CSV.
    2) Hộp XIN DUYỆT hiện ở mọi màn khi Claude gọi công cụ tốn lượt / đăng bài (Cho phép · Từ chối · Cho phép 1 giờ).
    Helper của app.js: $, api, esc, toast. Mở khoá quản trị: window.requireAdmin. */
 (() => {
   'use strict';
 
-  const M = { st: null, showTools: false, queue: [] };
+  const M = { st: null, showTools: false, queue: [], lg: null, lf: { caller: '', tool: '', err: false, q: '' }, open: '', t0: {} };
   const box = () => $('#mcpServerBox');
   const GROUP_HINT = {
     read: 'xem dự án, thư viện, bài đăng, kế hoạch QC, Canvas, tiến trình — tự cho phép',
@@ -15,7 +17,14 @@
     publish: 'đăng Fanpage, tạo chiến dịch (luôn TẠM DỪNG), xoá / dọn dữ liệu — xin duyệt từng lần (đăng bài: bật “tự xác nhận” thì không hỏi)',
   };
   const WEB = !!window.__VA_WEB;  // 🌐 đang dùng qua Giao diện Web (máy khác) — nút "Thêm vào Claude Code" chạy trên máy chủ, không dùng được
-  const APPROVAL = { auto: 'tự cho phép', full: '⚡ toàn quyền', grant: 'cho phép 1 giờ', user: 'bạn duyệt', denied: 'bị từ chối', blocked: 'bị chặn' };
+  const APPROVAL = { auto: 'tự cho phép', full: '⚡ toàn quyền', grant: 'cho phép 1 giờ', user: 'bạn duyệt', self: '📣 Claude tự xác nhận', denied: 'bị từ chối', blocked: 'bị chặn' };
+  const VIA = { local: '🖥 Máy chủ', web: '🌐 Giao diện Web', ngrok: '🌍 Internet (ngrok)' };
+  const EVENT = {  // dòng không phải lời gọi công cụ
+    session: '🔗 Phiên mới', session_end: '⏏ Đóng phiên', unauthorized: '🔒 Sai mã bí mật', locked: '⛔ Khoá IP',
+    upload: '⬆ Tải tệp lên', download: '⬇ Tải tệp về',
+  };
+  const STAGE = { received: 'Nhận yêu cầu', allowed: 'Được phép', waiting: '⏳ Chờ duyệt', approved: 'Đã duyệt', running: '⚙ Đang chạy',
+    done: '✓ Xong', error: '✗ Lỗi', denied: '✗ Bị từ chối', timeout: '⌛ Hết hạn duyệt' };
 
   async function call(name, ...args) {
     try {
@@ -33,6 +42,7 @@
     if (r) M.st = r.state;
     render();
     queuePending();
+    loadLogs();
   }
 
   /* ---------------------------------------------------------------- khung cấu hình */
@@ -42,7 +52,11 @@
     const s = M.st;
     const [cls, label] = s.running ? ['on', `Đang mở · cổng ${s.port}`] : s.error ? ['err', 'Lỗi'] : ['off', 'Đang tắt'];
     const mins = Math.ceil((s.grant_left || 0) / 60);
-    el.innerHTML = `<div class="mcps">
+    if (!el.querySelector('[data-ms-cfg]')) {  // khung nhật ký giữ nguyên khi trạng thái đổi (ô tìm không mất con trỏ)
+      el.innerHTML = `<div class="mcps"><div class="mcps-cfg" data-ms-cfg></div>${logShell()}</div>`;
+      bindLog(el);
+    }
+    el.querySelector('[data-ms-cfg]').innerHTML = `
       <header><span class="mcps-ic">🔌</span><div><h3>Cho Claude / Codex điều khiển app</h3>
         <small class="muted">Claude Code và Codex kết nối vào app qua MCP, có mã bí mật riêng — ${s.remote ? '🌍 máy chủ và máy khác qua ngrok' : 'chỉ trên máy chủ (127.0.0.1)'}. ${s.full ? '⚡ Đang bật Toàn quyền: tạo ảnh / video chạy luôn; quảng cáo, xoá dữ liệu vẫn chờ bạn duyệt.' : 'Tạo ảnh / video chờ bạn duyệt.'} ${s.self_publish ? '📣 Đăng bài: Claude / Codex tự xác nhận (không hỏi trên app).' : 'Đăng bài chờ bạn duyệt.'}</small></div>
         <span class="mcps-sp"></span><span class="mcps-pill ${cls}"><i></i>${esc(label)}</span>
@@ -71,15 +85,140 @@
           ${mins ? `<div class="mcps-grant">⏱ Đang cho phép nhóm tốn lượt không hỏi lại — còn ${mins} phút <button class="btn ghost sm" type="button" data-ms-revoke>Huỷ</button></div>` : ''}
           <button class="btn ghost sm mcps-toggle" type="button" data-ms-tools>${M.showTools ? '▴ Ẩn' : '▾ Xem'} ${s.tools.length} công cụ</button>
           ${M.showTools ? `<ul class="mcps-tools">${s.tools.map(t => `<li><code>${esc(t.name)}</code><span class="mcps-tag ${esc(t.group)}">${esc(t.group)}</span><small>${esc(t.desc)}</small></li>`).join('')}</ul>` : ''}</section>
-      </div>
-      <section class="mcps-log"><div class="mcps-row"><h4>Nhật ký Claude gọi app</h4><small class="muted">${s.calls ? `${s.calls} lời gọi trong phiên này` : ''}</small>
-          <span class="mcps-sp"></span>${s.log.length ? '<button class="btn ghost sm" type="button" data-ms-clear>Xoá nhật ký</button>' : ''}</div>
-        ${s.log.length ? `<table><thead><tr><th>Giờ</th><th>Công cụ</th><th>Nhóm</th><th>Duyệt</th><th>Kết quả</th></tr></thead><tbody>
-          ${s.log.map(l => `<tr class="${l.ok ? '' : 'bad'}"><td>${esc((l.at || '').slice(11))}</td><td><code>${esc(l.tool)}</code>${l.caller ? `<span class="mcps-tag">${esc(l.caller)}</span>` : ''}<small title="${esc(l.args || '')}">${esc((l.args || '').slice(0, 80))}</small></td>
-            <td><span class="mcps-tag ${esc(l.group)}">${esc(l.group)}</span></td><td>${esc(APPROVAL[l.approval] || l.approval || '')}</td>
-            <td>${l.ok ? `✓ ${esc(l.ms)} ms` : `✗ ${esc(l.error || '')}`}</td></tr>`).join('')}</tbody></table>`
-          : '<small class="muted">Chưa có lời gọi nào.</small>'}</section></div>`;
-    bind(el);
+      </div>`;
+    bind(el.querySelector('[data-ms-cfg]'));
+    const n = el.querySelector('[data-ms-calls]');
+    if (n) n.textContent = s.calls ? `${s.calls} lời gọi từ lúc mở app${s.sessions ? ` · ${s.sessions} phiên đang mở` : ''}` : '';
+  }
+
+  /* ---------------------------------------------------------------- 📜 nhật ký theo dõi */
+  function logShell() {
+    return `<section class="mcps-log"><div class="mcps-row"><h4>📜 Nhật ký theo dõi MCP</h4><small class="muted" data-ms-calls></small>
+        <span class="mcps-sp"></span><button class="btn ghost sm" type="button" data-ms-csv>⬇ Xuất CSV</button>
+        <button class="btn ghost sm" type="button" data-ms-clear>Xoá nhật ký</button></div>
+      <div class="mcps-lf"><select data-lf="caller"><option value="">Mọi nơi gọi</option></select>
+        <select data-lf="tool"><option value="">Mọi công cụ</option></select>
+        <label><input type="checkbox" data-lf="err"> Chỉ lỗi</label>
+        <input type="search" data-lf="q" placeholder="Tìm (tham số, kết quả, IP, mã…)">
+        <small class="muted" data-ms-count></small></div>
+      <div data-ms-rows><small class="muted">Đang tải…</small></div></section>`;
+  }
+
+  function bindLog(el) {
+    const f = M.lf;
+    el.querySelectorAll('[data-lf]').forEach(inp => {
+      const k = inp.dataset.lf;
+      const go = () => { f[k] = inp.type === 'checkbox' ? inp.checked : inp.value; loadLogs(); };
+      if (k === 'q') {
+        let t = 0;
+        inp.oninput = () => { clearTimeout(t); t = setTimeout(go, 300); };
+      } else inp.onchange = go;
+    });
+    el.querySelector('[data-ms-csv]').onclick = async () => {
+      const r = await call('mcp_server_log_csv', f.caller, f.tool, f.err, f.q);
+      if (!r) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = r.name;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    el.querySelector('[data-ms-clear]').onclick = async () => {
+      if (!confirm('Xoá toàn bộ nhật ký theo dõi MCP?')) return;
+      const r = await call('mcp_server_clear_log');
+      if (r) { M.st = r.state; M.open = ''; render(); loadLogs(); }
+    };
+    el.querySelector('[data-ms-rows]').onclick = ev => {
+      if (ev.target.closest('.mcps-det')) return;  // bấm trong chi tiết (chọn chữ) không đóng
+      const tr = ev.target.closest('[data-ms-row]');
+      if (!tr) return;
+      M.open = M.open === tr.dataset.msRow ? '' : tr.dataset.msRow;
+      drawRows();
+    };
+  }
+
+  let loading = 0;
+  async function loadLogs() {
+    if (!box()) return;
+    const my = ++loading;
+    const f = M.lf;
+    const r = await api('mcp_server_logs', 500, f.caller, f.tool, f.err, f.q).catch(() => null);
+    if (my !== loading || !r || !r.ok) return;
+    M.lg = r;
+    const now = Date.now();
+    M.t0 = {};
+    (r.live || []).forEach(x => { M.t0[x.id] = now - (x.elapsed || 0) * 1000; });
+    drawRows();
+  }
+
+  let reloadT = 0;
+  const loadSoon = () => { clearTimeout(reloadT); reloadT = setTimeout(loadLogs, 400); };
+
+  const secs = ms => (ms >= 1000 ? `${(ms / 1000).toFixed(ms >= 10000 ? 0 : 1)} s` : `${ms || 0} ms`);
+  const toolCell = l => {
+    const ev = l.kind && l.kind !== 'call';
+    return `${ev ? `<b>${esc(EVENT[l.tool] || l.tool)}</b>` : `<code>${esc(l.tool)}</code>`}${l.method ? ` <code class="mcps-meth">${esc(l.method)}</code>` : ''}
+      ${l.group ? `<span class="mcps-tag ${esc(l.group)}">${esc(l.group)}</span>` : ''}<small title="${esc(l.args || '')}">${esc((l.args || '').slice(0, 90))}</small>`;
+  };
+  const whoCell = l => `${l.caller ? `<b>${esc(l.caller)}</b>` : '<span class="muted">—</span>'}<small>${esc(VIA[l.via] || l.via || '')}${l.ip ? ` · ${esc(l.ip)}` : ''}</small>`;
+
+  function detail(l, live) {
+    const steps = (l.steps || []).map(x => `<li class="st-${esc(x.step)}"><span>+${esc(x.t)} s</span><b>${esc(STAGE[x.step] || x.step)}</b>${x.note && x.note !== STAGE[x.step] ? ` — ${esc(x.note)}` : ''}</li>`).join('');
+    const meta = [`Mã: <code>${esc(l.id || '')}</code>`, `Lúc: ${esc(l.at || '')}`,
+      l.ip || l.via ? `Từ: ${esc(VIA[l.via] || l.via || '')}${l.ip ? ` · ${esc(l.ip)}` : ''}` : '',
+      !live && l.kind === 'call' ? `Tổng ${secs(l.ms)} · chờ duyệt ${secs(l.wait_ms)} · chạy ${secs(l.run_ms)}` : ''].filter(Boolean).join(' · ');
+    return `<tr class="mcps-det"><td colspan="6"><div class="mcps-meta">${meta}</div>
+      ${steps ? `<ol class="mcps-steps">${steps}</ol>` : ''}
+      ${l.args ? `<div><b>Tham số</b><pre>${esc(l.args)}</pre></div>` : ''}
+      ${l.result ? `<div><b>Kết quả trả Claude</b><pre>${esc(l.result)}</pre></div>` : ''}
+      ${l.error ? `<div class="mcps-err"><b>Lỗi:</b> ${esc(l.error)}</div>` : ''}</td></tr>`;
+  }
+
+  function drawRows() {
+    const el = box();
+    const rowsEl = el && el.querySelector('[data-ms-rows]');
+    if (!rowsEl || !M.lg) return;
+    const g = M.lg;
+    const f = M.lf;
+    for (const [k, list, all] of [['caller', g.callers, 'Mọi nơi gọi'], ['tool', g.tools, 'Mọi công cụ']]) {
+      const sel = el.querySelector(`[data-lf="${k}"]`);
+      const vals = [...new Set([...(list || []), f[k]].filter(Boolean))];
+      sel.innerHTML = `<option value="">${all}</option>` + vals.map(v => `<option value="${esc(v)}">${esc(EVENT[v] || v)}</option>`).join('');
+      sel.value = f[k];
+    }
+    const live = g.live || [];
+    el.querySelector('[data-ms-count]').textContent = `${g.rows.length} dòng${live.length ? ` · ${live.length} đang chạy` : ''} · giữ ${g.max} dòng gần nhất`;
+    if (!g.rows.length && !live.length) {
+      rowsEl.innerHTML = `<small class="muted">${f.caller || f.tool || f.err || f.q ? 'Không có dòng nào khớp bộ lọc.' : 'Chưa có lời gọi nào.'}</small>`;
+      return;
+    }
+    const liveHtml = live.map(l => `<tr class="live${M.open === l.id ? ' open' : ''}" data-ms-row="${esc(l.id)}"><td>${esc((l.at || '').slice(11))}</td>
+        <td>${whoCell(l)}</td><td>${toolCell(l)}</td><td>${esc(STAGE[l.stage] || l.stage || '')}</td>
+        <td><span data-ms-el="${esc(l.id)}">${Math.round(l.elapsed || 0)} s</span></td><td>⏳ đang xử lý</td></tr>${M.open === l.id ? detail(l, true) : ''}`).join('');
+    const rowHtml = g.rows.map(l => `<tr class="${l.ok ? '' : 'bad'} ${l.kind && l.kind !== 'call' ? 'ev' : ''}${M.open === l.id ? ' open' : ''}" data-ms-row="${esc(l.id || '')}">
+        <td>${esc((l.at || '').slice(5).replace('T', ' ').slice(0, 14))}</td><td>${whoCell(l)}</td><td>${toolCell(l)}</td>
+        <td>${l.kind && l.kind !== 'call' ? '' : esc(APPROVAL[l.approval] || l.approval || '')}${l.wait_ms >= 1000 ? `<small>chờ ${secs(l.wait_ms)}</small>` : ''}</td>
+        <td>${l.kind && l.kind !== 'call' ? '' : secs(l.ms)}</td>
+        <td>${l.ok ? `✓${l.result ? ` <small title="${esc(l.result)}">${esc(l.result.slice(0, 70))}</small>` : ''}` : `✗ ${esc((l.error || '').slice(0, 120))}`}</td></tr>
+        ${M.open && M.open === l.id ? detail(l, false) : ''}`).join('');
+    rowsEl.innerHTML = `<table><thead><tr><th>Giờ</th><th>Nơi gọi</th><th>Công cụ / sự kiện</th><th>Duyệt</th><th>Thời gian</th><th>Kết quả</th></tr></thead>
+      <tbody>${liveHtml}${rowHtml}</tbody></table>`;
+    tick();
+  }
+
+  let ticker = 0;
+  function tick() {  // ⏳ đồng hồ của lời gọi đang chạy
+    clearInterval(ticker);
+    if (!Object.keys(M.t0).length) return;
+    ticker = setInterval(() => {
+      const el = box();
+      if (!el || !el.offsetParent) { clearInterval(ticker); return; }
+      el.querySelectorAll('[data-ms-el]').forEach(s => {
+        const t0 = M.t0[s.dataset.msEl];
+        if (t0) s.textContent = `${Math.round((Date.now() - t0) / 1000)} s`;
+      });
+    }, 1000);
   }
 
   function bind(el) {
@@ -150,7 +289,6 @@
     }
     on('[data-ms-reveal]', () => reveal());
     on('[data-ms-revoke]', async () => apply(await call('mcp_server_revoke')));
-    on('[data-ms-clear]', async () => apply(await call('mcp_server_clear_log')));
     on('[data-ms-tools]', () => { M.showTools = !M.showTools; render(); });
   }
 
@@ -250,7 +388,7 @@
     const alive = new Set(M.st.pending.map(x => x.rid));  // yêu cầu đã hết hạn / đã trả lời ở nơi khác → bỏ khỏi hộp
     M.queue = M.queue.filter(q => alive.has(q.rid));
     drawApproval();
-    if (box() && box().offsetParent) render();
+    if (box() && box().offsetParent) { render(); loadSoon(); }
   }
 
   window.McpServerUI = { show, update };

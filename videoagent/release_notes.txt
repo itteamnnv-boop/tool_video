@@ -1,2 +1,4 @@
-﻿- 📣 Hộp duyệt khi Claude / Codex đăng bài qua MCP có nút “✓ Cho phép · không hỏi lại”: đăng bài đó và từ nay đăng bài không hỏi lại trên app (bật “Claude / Codex tự xác nhận đăng bài”; tắt ở Kết nối MCP). Fanpage cần Quản trị duyệt thì bài vẫn vào Chờ duyệt; quảng cáo / xoá dữ liệu vẫn hỏi.
-- Nhãn nhóm đổi thành “Đăng / quảng cáo (xin duyệt)”; mô tả ở Kết nối MCP và hướng dẫn cho Claude cập nhật theo.
+﻿- 📜 Nhật ký theo dõi MCP (Kết nối MCP): mỗi lời gọi của Claude / Codex có mã riêng và các bước nhận → chờ duyệt / tự cho phép → chạy → xong / lỗi, kèm số giây, người duyệt, thời gian chờ duyệt và thời gian chạy.
+- Lời gọi đang chạy hiện ngay đầu bảng với đồng hồ chạy; bấm một dòng xem chi tiết: tham số (đã che mã bí mật), tóm tắt kết quả trả Claude, lỗi.
+- Ghi nơi gọi, IP và đường vào (máy chủ / Giao diện Web / Internet qua ngrok); thêm sự kiện phiên mới (tên + phiên bản client), đóng phiên, sai mã bí mật, khoá IP, tải tệp lên / về.
+- Lọc theo nơi gọi / công cụ / chỉ lỗi / từ khoá, nút Xuất CSV; giữ 2000 dòng gần nhất, ghi nối nhanh hơn.

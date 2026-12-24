@@ -992,6 +992,8 @@ def make_handler(web: WebAccess):
             headers = {k: self.headers[k] for k in MCP_FWD if self.headers.get(k)}
             if self._via_tunnel():
                 headers["x-va-remote"] = ip.replace(" · Internet", "")
+            else:
+                headers["x-va-client"] = ip  # 📜 nhật ký theo dõi MCP: IP người gọi qua Giao diện Web (mạng nội bộ)
             base = self._mcp_base()
             if base:
                 headers["x-va-base"] = base
@@ -1021,15 +1023,24 @@ def make_handler(web: WebAccess):
                 self.close_connection = True
                 return self._json({"error": f"Không nối được cổng MCP của app: {exc}"}, 502)
             try:
+                locked = False
                 with web._lock:
                     if resp.status == 401:
                         rec = web._mcp_fails.setdefault(ip, [0, 0.0])
                         rec[0] += 1
                         if rec[0] >= MCP_MAX_FAILS:
                             rec[:] = [0, _now() + MCP_LOCK_SECS]
+                            locked = True
                             log.warning("MCP qua web: %s sai mã %s lần — khoá %s giây", ip, MCP_MAX_FAILS, MCP_LOCK_SECS)
                     elif resp.status < 400 and path == MCP_PATH:
                         web._mcp_fails.pop(ip, None)
+                if locked:  # 📜 nhật ký theo dõi MCP
+                    try:
+                        mcps.event("auth", "locked", ip=ip.replace(" · Internet", ""), ok=False,
+                                   via="ngrok" if self._via_tunnel() else "web",
+                                   error=f"Sai mã {MCP_MAX_FAILS} lần — khoá IP {MCP_LOCK_SECS // 60} phút")
+                    except Exception:  # noqa: BLE001
+                        log.exception("Ghi nhật ký MCP lỗi")
                 length = resp.getheader("Content-Length")
                 self.send_response(resp.status)
                 for k, v in resp.getheaders():
